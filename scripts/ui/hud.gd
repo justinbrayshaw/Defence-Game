@@ -218,6 +218,21 @@ func _apply_safe_area() -> void:
 		_safe_pad_t = maxf(0.0, float(safe_px.position.y) * sy)
 		_safe_pad_r = maxf(0.0, (win_size.x - float(safe_px.end.x)) * sx)
 		_safe_pad_b = maxf(0.0, (win_size.y - float(safe_px.end.y)) * sy)
+	# Bridge CSS env(safe-area-inset-*) on Web / iPadOS standalone PWA (home indicator & rounded corners)
+	if OS.has_feature("web"):
+		var raw: Variant = JavaScriptBridge.eval("window.SAWP_getSafeInsets ? window.SAWP_getSafeInsets() : ''")
+		if raw is String and not String(raw).is_empty():
+			var parts := String(raw).split(",")
+			if parts.size() >= 6:
+				var css_w := float(parts[4])
+				var css_h := float(parts[5])
+				if css_w > 0.0 and css_h > 0.0:
+					var wsx := vp_size.x / css_w
+					var wsy := vp_size.y / css_h
+					_safe_pad_l = maxf(_safe_pad_l, float(parts[0]) * wsx)
+					_safe_pad_t = maxf(_safe_pad_t, float(parts[1]) * wsy)
+					_safe_pad_r = maxf(_safe_pad_r, float(parts[2]) * wsx)
+					_safe_pad_b = maxf(_safe_pad_b, float(parts[3]) * wsy)
 	_safe_root.offset_left = _safe_pad_l
 	_safe_root.offset_top = _safe_pad_t
 	_safe_root.offset_right = -_safe_pad_r
@@ -421,7 +436,7 @@ func _process(delta: float) -> void:
 		if not def.is_empty():
 			var mcol: Color = def.get("metal", COL_AMBER)
 			_medal_toast_panel.add_theme_stylebox_override("panel", _make_box(Color(0.08, 0.10, 0.08, 0.96), mcol, 5, 2, 14, 8))
-			_medal_toast_title.text = "★ DECORATION AWARDED ★"
+			_medal_toast_title.text = "* DECORATION AWARDED *"
 			_medal_toast_title.add_theme_color_override("font_color", mcol)
 			_medal_toast_body.text = "%s  (+%dg to General's chest)" % [String(def["name"]), int(def.get("weight_g", 250))]
 			_medal_toast_panel.visible = true
@@ -698,7 +713,7 @@ func _build_inspector() -> void:
 	info_v.add_child(_insp_stats)
 
 	_insp_close_btn = Button.new()
-	_insp_close_btn.text = "✕"
+	_insp_close_btn.text = "X"
 	_insp_close_btn.custom_minimum_size = Vector2(36, 36)
 	_insp_close_btn.add_theme_font_size_override("font_size", 14)
 	_style_button(_insp_close_btn, COL_BORDER, Color(0.14, 0.16, 0.14, 0.96), 4, 2)
@@ -1017,7 +1032,7 @@ func _build_pause_overlay() -> void:
 	vbox.add_child(_pause_resume_btn)
 
 	_pause_medals_btn = Button.new()
-	_pause_medals_btn.text = "★ DECORATIONS (0/36)"
+	_pause_medals_btn.text = "* DECORATIONS (0/36)"
 	_pause_medals_btn.custom_minimum_size = Vector2(0, 36)
 	_pause_medals_btn.add_theme_font_size_override("font_size", 13)
 	_style_button(_pause_medals_btn, COL_AMBER, Color(0.16, 0.14, 0.09, 0.96))
@@ -1322,9 +1337,9 @@ func set_medals_data(unlocked: Array[String], stats: Dictionary, sector_records:
 	var total := MedalData.get_all_medals().size()
 	var cnt := _unlocked_medals.size()
 	if _menu_medals_btn != null:
-		_menu_medals_btn.text = "★ MEDALS (%d/%d)" % [cnt, total]
+		_menu_medals_btn.text = "* MEDALS (%d/%d)" % [cnt, total]
 	if _pause_medals_btn != null:
-		_pause_medals_btn.text = "★ DECORATIONS (%d/%d)" % [cnt, total]
+		_pause_medals_btn.text = "* DECORATIONS (%d/%d)" % [cnt, total]
 	if _medals_overlay != null and _medals_overlay.visible:
 		_refresh_medals_hall()
 	elif not _medals_warmed and _medals_overlay != null:
@@ -1426,7 +1441,7 @@ func _refresh_medals_hall() -> void:
 		var btn: Button = _medal_list_btns[mid]
 		var earned: bool = _unlocked_medals.has(mid)
 		var prog := MedalData.get_progress(mid, _career_stats, _sector_records)
-		var badge := "★" if earned else "○"
+		var badge := "*" if earned else "-"
 		var status := "EARNED" if earned else String(prog["label"])
 		btn.text = "%s  [%s]  %s   —   %s" % [badge, String(m["category"]), String(m["name"]), status]
 
@@ -1458,7 +1473,7 @@ func _refresh_medal_detail() -> void:
 		"panel",
 		_make_box(Color(0.09, 0.11, 0.09, 0.97), mcol if earned else COL_BORDER, 5, 2 if earned else 1, 14, 10)
 	)
-	_medal_detail_title.text = "%s %s" % ["★" if earned else "○", String(def["name"])]
+	_medal_detail_title.text = "%s %s" % ["*" if earned else "-", String(def["name"])]
 	_medal_detail_title.add_theme_color_override("font_color", mcol if earned else COL_TEXT)
 	var slot_note := ""
 	if earned:
@@ -1547,7 +1562,7 @@ func _build_about_overlay() -> void:
 	vbox.add_child(sub_bar)
 
 	var sub_lbl := Label.new()
-	sub_lbl.text = "★★★★★ 5.0 / 5.0  (4,812,904 MANDATORY CITIZEN REVIEWS)   •   MINISTRY OF INFORMATION APPROVED   •   SHORT CODE: S.A.W.P."
+	sub_lbl.text = "***** 5.0 / 5.0  (4,812,904 MANDATORY CITIZEN REVIEWS)   •   MINISTRY OF INFORMATION APPROVED   •   SHORT CODE: S.A.W.P."
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_lbl.add_theme_font_size_override("font_size", 11)
 	sub_lbl.add_theme_color_override("font_color", COL_GREEN)
@@ -1582,7 +1597,7 @@ func _build_about_overlay() -> void:
 		],
 		[
 			"VERIFIED CITIZEN TESTIMONIALS (VOLUNTARILY SUBMITTED)",
-			"★★★★★  \"My spine has yielded beneath 13 kilograms of solid brass medals and I have never felt more sovereign.\"  — Rear-Admiral of Municipal Hedges\n★★★★★  \"I tried to park my BTR armoured personnel carrier in a loading zone and was immediately vaporized by a directed-energy laser. Fair policy.\"  — Reformed Invader\n★★★★★  \"Seven consecutive holes-in-one on a nine-hole course is mathematically improbable yet deeply inspiring.\"  — Chief Municipal Caddie",
+			"*****  \"My spine has yielded beneath 13 kilograms of solid brass medals and I have never felt more sovereign.\"  — Rear-Admiral of Municipal Hedges\n*****  \"I tried to park my BTR armoured personnel carrier in a loading zone and was immediately vaporized by a directed-energy laser. Fair policy.\"  — Reformed Invader\n*****  \"Seven consecutive holes-in-one on a nine-hole course is mathematically improbable yet deeply inspiring.\"  — Chief Municipal Caddie",
 		],
 	]
 
@@ -1769,7 +1784,7 @@ func _build_menu_overlay() -> void:
 	sector_header.add_child(_sector_next_btn)
 
 	_menu_medals_btn = Button.new()
-	_menu_medals_btn.text = "★ MEDALS (0/36)"
+	_menu_medals_btn.text = "* MEDALS (0/36)"
 	_menu_medals_btn.custom_minimum_size = Vector2(118, 24)
 	_menu_medals_btn.add_theme_font_size_override("font_size", 11)
 	_style_button(_menu_medals_btn, COL_AMBER, Color(0.18, 0.15, 0.09, 0.96), 8, 2)
@@ -2105,7 +2120,7 @@ func _build_end_overlay() -> void:
 	rbox.add_child(_end_rank_title)
 
 	_end_new_best_lbl = Label.new()
-	_end_new_best_lbl.text = "★ NEW SECTOR PERSONAL BEST! ★"
+	_end_new_best_lbl.text = "* NEW SECTOR PERSONAL BEST! *"
 	_end_new_best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_new_best_lbl.add_theme_font_size_override("font_size", 11)
 	_end_new_best_lbl.add_theme_color_override("font_color", COL_GREEN)
@@ -2159,7 +2174,7 @@ func _build_end_overlay() -> void:
 	btn_row.add_child(_end_next_btn)
 
 	_end_secret_btn = Button.new()
-	_end_secret_btn.text = "★ INTERCEPTED SIGNAL ★"
+	_end_secret_btn.text = "* INTERCEPTED SIGNAL *"
 	_end_secret_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_secret_btn.custom_minimum_size = Vector2(0, 42)
 	_end_secret_btn.add_theme_font_size_override("font_size", 13)
@@ -2238,7 +2253,7 @@ func show_end_screen(
 		_end_rank_header.text = "RANK %d / %d   •   %s %s MEDAL   •   %.1f%% EFFICIENCY" % [
 			int(eval_res.get("rank_num", 1)),
 			int(eval_res.get("rank_total", 50)),
-			String(eval_res.get("medal_stars", "★")),
+			String(eval_res.get("medal_stars", "*")),
 			String(eval_res.get("medal_id", "BRONZE")),
 			float(eval_res.get("efficiency_pct", 0.0)),
 		]
@@ -2279,7 +2294,7 @@ func show_end_screen(
 	_end_next_btn.visible = (victory and has_next_sector)
 	if (not victory) and not secret_event.is_empty():
 		_secret_map_id = String(secret_event["map_id"])
-		_end_secret_btn.text = "★ %s ★" % String(secret_event["title"])
+		_end_secret_btn.text = "* %s *" % String(secret_event["title"])
 		_end_secret_btn.visible = true
 	else:
 		_secret_map_id = ""

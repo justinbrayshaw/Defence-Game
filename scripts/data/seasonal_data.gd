@@ -18,8 +18,8 @@ static func get_active_seasonal_event() -> Dictionary:
 			"id": "christmas",
 			"map_id": "north_pole",
 			"title": "OPERATION TINSEL STORM",
-			"banner": "★ NORTH POLE SIGNAL INTERCEPTED — OPERATION TINSEL STORM! ★",
-			"hint": "★ SEASONAL INTERCEPT DETECTED ON NORTH POLE FREQUENCIES ★",
+			"banner": "* NORTH POLE SIGNAL INTERCEPTED — OPERATION TINSEL STORM! *",
+			"hint": "* SEASONAL INTERCEPT DETECTED ON NORTH POLE FREQUENCIES *",
 			"codes": ["HOHOHO", "XMAS", "SANTA"],
 			"accent": Color(0.96, 0.28, 0.26),
 		}

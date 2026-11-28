@@ -97,7 +97,11 @@ func setup(
 	_on_shake = on_shake
 	_sprite_cache = sprite_cache
 	_is_mobile_perf = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web")
-	_vis_scale = MOBILE_VISUAL_SCALE if _is_mobile_perf else 1.0
+	var use_tablet_scale: bool = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+	if not use_tablet_scale and OS.has_feature("web"):
+		var coarse: Variant = JavaScriptBridge.eval("(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 1 : 0")
+		use_tablet_scale = (int(coarse) == 1) if coarse != null else DisplayServer.is_touchscreen_available()
+	_vis_scale = MOBILE_VISUAL_SCALE if use_tablet_scale else 1.0
 	_turret_redraw_accum = randf_range(0.0, 0.05)
 	z_index = 22
 	# Cache base & rotating head for all 6 combat turrets; keep DRONE pad dynamic for docked/hunting/rearm/hold states

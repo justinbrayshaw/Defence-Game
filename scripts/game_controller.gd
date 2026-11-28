@@ -108,6 +108,11 @@ func _ready() -> void:
 		var scr := DisplayServer.screen_get_size()
 		if maxi(scr.x, scr.y) > 1600:
 			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	elif OS.has_feature("web") and _is_touch_mode:
+		# Cap high-DPI Retina iPads (e.g. 2732x2048 iPad Pro) to ~1280px logical framebuffer on WebGL2
+		var win := DisplayServer.window_get_size()
+		if maxi(win.x, win.y) > 1600:
+			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	_apply_saved_audio_settings()
 	_hud.set_sector_records(_save.get_all_sector_records())
 	_hud.set_medals_data(_save.get_unlocked_medals(), _save.get_stats(), _save.get_all_sector_records())
@@ -121,9 +126,13 @@ func _ready() -> void:
 func _detect_initial_touch_mode() -> bool:
 	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
 		return true
-	# iPadOS Safari spoofs macOS desktop User-Agent, so check touchscreen capability on Web too
-	if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
-		return true
+	# iPadOS Safari spoofs macOS desktop User-Agent; check CSS coarse pointer (iPad/iPhone = true, Mac/desktop = false)
+	if OS.has_feature("web"):
+		var coarse: Variant = JavaScriptBridge.eval("(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 1 : 0")
+		if coarse != null and int(coarse) == 1:
+			return true
+		if coarse == null and DisplayServer.is_touchscreen_available():
+			return true
 	return false
 
 func _set_touch_mode(enabled: bool) -> void:
@@ -136,6 +145,14 @@ func _set_touch_mode(enabled: bool) -> void:
 		_hud.set_touch_mode(enabled)
 	_clamp_camera_target()
 	_refresh_hud()
+
+func _rebake_gpu_caches() -> void:
+	if _terrain != null and is_instance_valid(_terrain):
+		_terrain.rebake_terrain()
+	if _enemy_sprite_cache != null and is_instance_valid(_enemy_sprite_cache):
+		_enemy_sprite_cache.rebake_all()
+	if _turret_sprite_cache != null and is_instance_valid(_turret_sprite_cache):
+		_turret_sprite_cache.rebake_all()
 
 func _notification(what: int) -> void:
 	match what:
@@ -152,19 +169,30 @@ func _notification(what: int) -> void:
 			_touch_points.clear()
 			_panning = false
 			_flush_play_time()
-			if (OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")) and game_started and not game_over and not pause_menu_open:
+			var web_hidden: bool = false
+			if OS.has_feature("web"):
+				var hid: Variant = JavaScriptBridge.eval("document.hidden ? 1 : 0")
+				web_hidden = (hid != null and int(hid) == 1)
+			if (OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or web_hidden) and game_started and not game_over and not pause_menu_open:
 				_open_pause_menu()
+			if web_hidden and not _bg_audio_suspended:
+				_bg_audio_suspended = true
+				AudioServer.set_bus_mute(0, true)
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			if OS.has_feature("web"):
+				if _bg_audio_suspended:
+					_bg_audio_suspended = false
+					AudioServer.set_bus_mute(0, false)
+					_apply_saved_audio_settings()
+				var restored: Variant = JavaScriptBridge.eval("window._sawpContextRestored ? (window._sawpContextRestored = false, 1) : 0")
+				if restored != null and int(restored) == 1:
+					_rebake_gpu_caches()
 		NOTIFICATION_APPLICATION_RESUMED:
 			if _bg_audio_suspended:
 				_bg_audio_suspended = false
 				AudioServer.set_bus_mute(0, false)
 				_apply_saved_audio_settings()
-			if _terrain != null and is_instance_valid(_terrain):
-				_terrain.rebake_terrain()
-			if _enemy_sprite_cache != null and is_instance_valid(_enemy_sprite_cache):
-				_enemy_sprite_cache.rebake_all()
-			if _turret_sprite_cache != null and is_instance_valid(_turret_sprite_cache):
-				_turret_sprite_cache.rebake_all()
+			_rebake_gpu_caches()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_handle_back_action()
 

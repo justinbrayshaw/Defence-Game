@@ -1,0 +1,87 @@
+name: Deploy S.A.W.P. Web/PWA to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_STATUS: "stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot binary and Web export template
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot-ci
+            ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.${{ env.GODOT_STATUS }}
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }}-web-v1
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }} & Web export template
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.cache/godot-ci ~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}
+          BASE_URL="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_STATUS}"
+
+          echo "Downloading Godot Linux x86_64..."
+          curl -fSL "${BASE_URL}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -o /tmp/godot.zip -d ~/.cache/godot-ci
+          mv ~/.cache/godot-ci/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_linux.x86_64 ~/.cache/godot-ci/godot
+          chmod +x ~/.cache/godot-ci/godot
+          rm -f /tmp/godot.zip
+
+          echo "Downloading export templates (extracting Web nothreads release template)..."
+          curl -fSL "${BASE_URL}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -o -j /tmp/templates.tpz \
+            "templates/web_nothreads_release.zip" \
+            "templates/version.txt" \
+            -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}
+          rm -f /tmp/templates.tpz
+
+      - name: Prepare Web export preset
+        run: cp web/export_presets_web.cfg export_presets.cfg
+
+      - name: Import resources & export Web/PWA build
+        run: |
+          set -euo pipefail
+          mkdir -p builds/web
+          ~/.cache/godot-ci/godot --headless --import || true
+          ~/.cache/godot-ci/godot --headless --export-release "Web" builds/web/index.html
+          python3 tools/post_export_web.py builds/web
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: builds/web
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

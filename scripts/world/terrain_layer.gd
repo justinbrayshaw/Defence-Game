@@ -1587,8 +1587,14 @@ func _draw_rocks() -> void:
 		draw_line(p + Vector2(-4.0, 1.0), p + Vector2(3.5, -2.5), Color(0.12, 0.14, 0.17, 0.55), 1.2, true)
 
 func _get_pad_scale() -> float:
-	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or (OS.has_feature("web") and DisplayServer.is_touchscreen_available()):
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
 		return 1.20
+	if OS.has_feature("web"):
+		var coarse: Variant = JavaScriptBridge.eval("(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 1 : 0")
+		if coarse != null and int(coarse) == 1:
+			return 1.20
+		if coarse == null and DisplayServer.is_touchscreen_available():
+			return 1.20
 	return 1.0
 
 func _draw_pads_static() -> void:

@@ -96,15 +96,15 @@ static func compute_max_possible_cash(map_data: Dictionary, waves: Array[Diction
 static func get_medal_info(rank_num: int) -> Dictionary:
 	# rank_num is 1..50
 	if rank_num >= 47:
-		return {"id": "SOVEREIGN", "stars": "★★★★★", "short": "★★★★★", "color": Color(1.0, 0.36, 0.88)}
+		return {"id": "SOVEREIGN", "stars": "*****", "short": "*****", "color": Color(1.0, 0.36, 0.88)}
 	elif rank_num >= 39:
-		return {"id": "PLATINUM", "stars": "★★★★", "short": "★★★★", "color": Color(0.46, 0.92, 1.0)}
+		return {"id": "PLATINUM", "stars": "****", "short": "****", "color": Color(0.46, 0.92, 1.0)}
 	elif rank_num >= 28:
-		return {"id": "GOLD", "stars": "★★★", "short": "★★★", "color": Color(1.0, 0.82, 0.24)}
+		return {"id": "GOLD", "stars": "***", "short": "***", "color": Color(1.0, 0.82, 0.24)}
 	elif rank_num >= 15:
-		return {"id": "SILVER", "stars": "★★", "short": "★★", "color": Color(0.78, 0.84, 0.88)}
+		return {"id": "SILVER", "stars": "**", "short": "**", "color": Color(0.78, 0.84, 0.88)}
 	else:
-		return {"id": "BRONZE", "stars": "★", "short": "★", "color": Color(0.84, 0.56, 0.32)}
+		return {"id": "BRONZE", "stars": "*", "short": "*", "color": Color(0.84, 0.56, 0.32)}
 
 static func evaluate_victory(
 	cash: int,

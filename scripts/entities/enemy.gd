@@ -52,6 +52,7 @@ var _last_modulate_state: int = -1
 var _overlay_redraw_accum: float = 0.0
 var _overlay_active: bool = false
 var _is_mobile_perf: bool = false
+static var _web_coarse_cached: int = -1
 
 func setup_for_sprite_bake(type: EnemyData.EnemyType, is_festive: bool = false) -> void:
 	enemy_type = type
@@ -120,7 +121,13 @@ func setup(
 		_use_cached_sprite = true
 		_hull_sprite = Sprite2D.new()
 		_hull_sprite.texture = sprite_cache.get_texture(enemy_type, festive_mode)
-		var vis_sc: float = 1.24 if _is_mobile_perf else 1.0
+		var use_tablet_scale: bool = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+		if not use_tablet_scale and OS.has_feature("web"):
+			if _web_coarse_cached == -1:
+				var coarse: Variant = JavaScriptBridge.eval("(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 1 : 0")
+				_web_coarse_cached = (1 if int(coarse) == 1 else 0) if coarse != null else (1 if DisplayServer.is_touchscreen_available() else 0)
+			use_tablet_scale = (_web_coarse_cached == 1)
+		var vis_sc: float = 1.24 if use_tablet_scale else 1.0
 		var sp_sc: float = vis_sc / EnemySpriteCache.BAKE_SCALE
 		_hull_sprite.scale = Vector2(sp_sc, sp_sc)
 		_hull_sprite.rotation = heading

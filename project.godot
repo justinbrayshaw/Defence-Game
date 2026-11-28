@@ -12,6 +12,11 @@ config_version=5
 
 compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
+[audio]
+
+general/default_playback_type.web=0
+driver/output_latency.web=100
+
 [application]
 
 config/name="Stationary Automated Weapon Placement on Sovereign Tactical Bastions for the Prevention of Unauthorized Vehicular and Aerial Incursion Into Command Headquarters"

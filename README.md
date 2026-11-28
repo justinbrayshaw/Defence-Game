@@ -2,7 +2,20 @@
 
 A gritty, tactical military tower defense game built in **Godot 4 (GDScript)** with 100% procedural 3D-shaded terrain, animated water/lava/plasma rivers, detailed military units, combat VFX, and synthesized tactical audio—zero external asset packs required.
 
-## Running the Project
+## Play in Browser / iPad (Web & PWA)
+- **Play online (GitHub Pages):** `https://justinbrayshaw.github.io/Defence-Game/` *(auto-deployed on pushes to `main` via `.github/workflows/deploy-web.yml`)*
+- **iPad / iPhone (Fullscreen App Mode):**
+  1. Open the link in **Safari** (landscape orientation).
+  2. Tap the **Share** button → **Add to Home Screen** (it installs as **`S.A.W.P.`** with its own icon and runs fullscreen without Safari bars).
+  3. Campaign progress, medals, and audio settings persist automatically in browser `IndexedDB`.
+- **Mac / Windows / Linux Browser:** Opens directly with full desktop mouse + keyboard controls (`[1–7]`, right-click pan/cancel, scroll zoom).
+- **Local Web Export:**
+  ```powershell
+  godot --headless --export-release "Web" "builds/web/index.html"
+  python tools/post_export_web.py builds/web
+  ```
+
+## Running the Project Locally (Godot)
 1. Install **Godot 4.3+** (standard GDScript edition, e.g. via `winget install GodotEngine.GodotEngine` or [godotengine.org](https://godotengine.org/download/)).
 2. Import `project.godot` in Godot and press **F5**, or run directly:
    ```powershell
