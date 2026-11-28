@@ -93,11 +93,13 @@ var _sector_btns: Dictionary = {}
 var _selected_diff: WaveData.Difficulty = WaveData.Difficulty.NORMAL
 var _diff_btns: Dictionary = {}
 
-# Next-wave preview strip
+# Next-wave preview strip / tablet docked intel card
 var _wave_preview_panel: PanelContainer
 var _preview_wave_lbl: Label
 var _preview_tags_box: HBoxContainer
 var _preview_units_lbl: Label
+var _preview_units_touch_lbl: Label
+var _wave_preview_has_data: bool = false
 var _last_preview_key: String = ""
 
 # Pause & Audio overlays
@@ -324,13 +326,20 @@ func _apply_touch_mode_layout() -> void:
 	_insp_layout_key = ""
 
 	if _wave_preview_panel != null:
-		_wave_preview_panel.offset_left = side_gap
-		_wave_preview_panel.offset_right = side_gap
-		_wave_preview_panel.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.09, 0.08, 0.82 if _is_touch_mode else 0.88), COL_BORDER, 4, 1, 10, 4))
+		if _is_touch_mode:
+			_wave_preview_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+			_wave_preview_panel.add_theme_stylebox_override("panel", _make_box(COL_BG, COL_BORDER, 5, 1, 10, 6))
+		else:
+			_wave_preview_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_wave_preview_panel.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.09, 0.08, 0.88), COL_BORDER, 4, 1, 10, 4))
 	if _preview_wave_lbl != null:
 		_preview_wave_lbl.add_theme_font_size_override("font_size", 13 if _is_touch_mode else 11)
 	if _preview_units_lbl != null:
-		_preview_units_lbl.add_theme_font_size_override("font_size", 13 if _is_touch_mode else 11)
+		_preview_units_lbl.visible = not _is_touch_mode
+		_preview_units_lbl.add_theme_font_size_override("font_size", 11)
+	if _preview_units_touch_lbl != null:
+		_preview_units_touch_lbl.visible = _is_touch_mode
+		_preview_units_touch_lbl.add_theme_font_size_override("font_size", 13)
 	_last_preview_key = ""
 
 	if _pause_resume_btn != null:
@@ -350,10 +359,25 @@ func _apply_touch_mode_layout() -> void:
 func _update_wave_preview_offset(_inspector_active_drone: bool) -> void:
 	if _wave_preview_panel == null:
 		return
-	var bot_clearance: float = 88.0 if _is_touch_mode else 96.0
-	var strip_h: float = 30.0 if _is_touch_mode else 26.0
-	_wave_preview_panel.offset_bottom = -bot_clearance
-	_wave_preview_panel.offset_top = -bot_clearance - strip_h
+	if _is_touch_mode:
+		# Dock Next-Wave Intel flush in the bottom-right Inspector slot when idle (zero map overlap!)
+		var safe_w: float = maxf(360.0, get_viewport().get_visible_rect().size.x - _safe_pad_l - _safe_pad_r)
+		var card_w: float = clampf(safe_w - 846.0, 340.0, 430.0)
+		_wave_preview_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		_wave_preview_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_wave_preview_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_wave_preview_panel.offset_right = -6.0
+		_wave_preview_panel.offset_left = -6.0 - card_w
+		_wave_preview_panel.offset_bottom = -4.0
+		_wave_preview_panel.offset_top = -86.0
+	else:
+		_wave_preview_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		_wave_preview_panel.grow_horizontal = Control.GROW_DIRECTION_END
+		_wave_preview_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_wave_preview_panel.offset_left = 10.0
+		_wave_preview_panel.offset_right = 10.0
+		_wave_preview_panel.offset_bottom = -96.0
+		_wave_preview_panel.offset_top = -122.0
 
 func _process(delta: float) -> void:
 	var real_delta: float = delta / maxf(0.01, Engine.time_scale)
@@ -743,10 +767,15 @@ func _build_wave_preview() -> void:
 	_wave_preview_panel.visible = false
 	_safe_root.add_child(_wave_preview_panel)
 
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_preview_panel.add_child(vbox)
+
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 8)
+	hbox.add_theme_constant_override("separation", 6)
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wave_preview_panel.add_child(hbox)
+	vbox.add_child(hbox)
 
 	_preview_wave_lbl = Label.new()
 	_preview_wave_lbl.add_theme_font_size_override("font_size", 11)
@@ -764,6 +793,17 @@ func _build_wave_preview() -> void:
 	_preview_units_lbl.add_theme_color_override("font_color", COL_TEXT)
 	_preview_units_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hbox.add_child(_preview_units_lbl)
+
+	_preview_units_touch_lbl = Label.new()
+	_preview_units_touch_lbl.add_theme_font_size_override("font_size", 13)
+	_preview_units_touch_lbl.add_theme_color_override("font_color", COL_TEXT)
+	_preview_units_touch_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_preview_units_touch_lbl.max_lines_visible = 2
+	_preview_units_touch_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_preview_units_touch_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview_units_touch_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_preview_units_touch_lbl.visible = false
+	vbox.add_child(_preview_units_touch_lbl)
 
 func _build_audio_controls(parent: VBoxContainer) -> void:
 	var title := Label.new()
@@ -2158,6 +2198,7 @@ func show_menu() -> void:
 	_audio_overlay.visible = false
 	_about_overlay.visible = false
 	_inspector_panel.visible = false
+	_wave_preview_has_data = false
 	_wave_preview_panel.visible = false
 	if _bottom_dock != null:
 		_bottom_dock.visible = true
@@ -2185,6 +2226,7 @@ func show_end_screen(
 	secret_event: Dictionary = {}
 ) -> void:
 	_pause_overlay.visible = false
+	_wave_preview_has_data = false
 	_wave_preview_panel.visible = false
 	_end_overlay.visible = true
 	_end_title.text = "SECTOR SECURED" if victory else "COMMAND HQ BREACHED"
@@ -2245,16 +2287,18 @@ func show_end_screen(
 
 func update_wave_preview(visible_now: bool, next_wave_num: int, total_waves: int, wave_def: Dictionary) -> void:
 	if not visible_now or wave_def.is_empty():
+		_wave_preview_has_data = false
 		_wave_preview_panel.visible = false
 		_last_preview_key = ""
 		return
-	_wave_preview_panel.visible = true
+	_wave_preview_has_data = true
+	_wave_preview_panel.visible = not (_is_touch_mode and _inspector_panel != null and _inspector_panel.visible)
 	var pkey: String = "%d/%d:%s" % [next_wave_num, total_waves, String(wave_def.get("title", ""))]
 	if pkey == _last_preview_key:
 		return
 	_last_preview_key = pkey
 
-	_preview_wave_lbl.text = "NEXT W%02d:" % next_wave_num
+	_preview_wave_lbl.text = ("NEXT W%02d" % next_wave_num) if _is_touch_mode else ("NEXT W%02d:" % next_wave_num)
 
 	# Aggregate counts & threat tags across groups
 	var counts: Dictionary = {}
@@ -2313,7 +2357,7 @@ func update_wave_preview(visible_now: bool, next_wave_num: int, total_waves: int
 		pill.add_theme_stylebox_override("panel", _make_box(col.darkened(0.75), col, 3, 1, 5, 1))
 		var lbl := Label.new()
 		lbl.text = String(t_item[0])
-		lbl.add_theme_font_size_override("font_size", 12 if _is_touch_mode else 10)
+		lbl.add_theme_font_size_override("font_size", 11 if _is_touch_mode else 10)
 		lbl.add_theme_color_override("font_color", col.lightened(0.15))
 		pill.add_child(lbl)
 		_preview_tags_box.add_child(pill)
@@ -2334,7 +2378,10 @@ func update_wave_preview(visible_now: bool, next_wave_num: int, total_waves: int
 	var parts: PackedStringArray = PackedStringArray()
 	for et in order:
 		parts.append("%dx %s" % [int(counts[et]), String(short_names.get(et, "Hostile"))])
-	_preview_units_lbl.text = ", ".join(parts)
+	var summary_txt := ", ".join(parts)
+	_preview_units_lbl.text = summary_txt
+	if _preview_units_touch_lbl != null:
+		_preview_units_touch_lbl.text = summary_txt
 
 func show_wave_banner(text: String) -> void:
 	_banner_label.text = text
@@ -2437,11 +2484,15 @@ func update_inspector(turret: Turret, cash: int, drone_assign_aiming: bool = fal
 			_insp_layout_key = ""
 			if _bottom_dock != null:
 				_bottom_dock.visible = true
+			if _is_touch_mode and _wave_preview_panel != null:
+				_wave_preview_panel.visible = _wave_preview_has_data
 			_update_wave_preview_offset(false)
 		return
 	_inspector_panel.visible = true
 	if _bottom_dock != null:
 		_bottom_dock.visible = true
+	if _is_touch_mode and _wave_preview_panel != null:
+		_wave_preview_panel.visible = false
 
 	var cfg := turret.config
 	var st := turret.get_stats()
