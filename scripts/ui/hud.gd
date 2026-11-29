@@ -239,15 +239,58 @@ func _apply_safe_area() -> void:
 	_safe_root.offset_bottom = -_safe_pad_b
 	_apply_touch_mode_layout()
 
+func _get_desktop_hud_bounds() -> Dictionary:
+	var safe_w: float = maxf(360.0, get_viewport().get_visible_rect().size.x - _safe_pad_l - _safe_pad_r)
+	var dock_w: float = 844.0
+	if _bottom_dock != null:
+		dock_w = maxf(dock_w, ceilf(_bottom_dock.get_combined_minimum_size().x))
+	var gap: float = 12.0
+	var insp_w: float = 326.0
+	var ideal_w: float = dock_w + gap + insp_w
+	var hud_w: float = minf(safe_w - 20.0, ideal_w)
+	var hud_l: float = maxf(10.0, floorf((safe_w - hud_w) * 0.5))
+	var hud_r: float = hud_l + hud_w
+	var insp_l: float = hud_l + dock_w + gap
+	var insp_r: float = hud_r
+	if insp_l + 280.0 > hud_r:
+		insp_r = hud_r
+		insp_l = maxf(10.0, hud_r - insp_w)
+	return {
+		"left": hud_l,
+		"right": hud_r,
+		"width": hud_w,
+		"insp_left": insp_l,
+		"insp_right": insp_r,
+	}
+
+func _layout_inspector(is_drone: bool) -> void:
+	if _inspector_panel == null:
+		return
+	var safe_w: float = maxf(360.0, get_viewport().get_visible_rect().size.x - _safe_pad_l - _safe_pad_r)
+	if _is_touch_mode:
+		_inspector_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		_inspector_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_inspector_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		var insp_w: float = clampf(safe_w - 846.0, 340.0, 430.0)
+		_inspector_panel.offset_right = -6.0
+		_inspector_panel.offset_left = -6.0 - insp_w
+		_inspector_panel.offset_bottom = -4.0
+		_inspector_panel.offset_top = -124.0 if is_drone else -88.0
+	else:
+		var b := _get_desktop_hud_bounds()
+		_inspector_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		_inspector_panel.grow_horizontal = Control.GROW_DIRECTION_END
+		_inspector_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_inspector_panel.offset_left = float(b["insp_left"])
+		_inspector_panel.offset_right = float(b["insp_right"])
+		_inspector_panel.offset_bottom = -10.0
+		_inspector_panel.offset_top = -120.0 if is_drone else -92.0
+
 func _apply_touch_mode_layout() -> void:
 	if _top_bar == null or _bottom_dock == null:
 		return
 	var top_h: float = 46.0 if _is_touch_mode else 44.0
 	var top_off: float = 4.0 if _is_touch_mode else 8.0
-	_top_bar.offset_left = 6.0 if _is_touch_mode else 10.0
-	_top_bar.offset_right = -6.0 if _is_touch_mode else -10.0
-	_top_bar.offset_top = top_off
-	_top_bar.offset_bottom = top_off + top_h
 	_top_bar.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.09, 0.08, 0.78) if _is_touch_mode else COL_BG, COL_BORDER, 4, 1, 12 if _is_touch_mode else 14, 4 if _is_touch_mode else 6))
 	var btn_h: float = 36.0 if _is_touch_mode else 28.0
 	var top_btn_fsize: int = 14 if _is_touch_mode else 13
@@ -286,15 +329,7 @@ func _apply_touch_mode_layout() -> void:
 	var dock_pad_y: int = 5 if _is_touch_mode else 7
 	var dock_h: float = card_h + float(dock_pad_y * 2 + 2)
 	var bot_gap: float = 4.0 if _is_touch_mode else 10.0
-	var side_gap: float = 6.0 if _is_touch_mode else 10.0
 	_bottom_dock.add_theme_stylebox_override("panel", _make_box(COL_BG, COL_BORDER, 5, 1, 6, dock_pad_y))
-	_bottom_dock.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_bottom_dock.grow_horizontal = Control.GROW_DIRECTION_END
-	_bottom_dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_bottom_dock.offset_left = side_gap
-	_bottom_dock.offset_right = side_gap
-	_bottom_dock.offset_top = -bot_gap - dock_h
-	_bottom_dock.offset_bottom = -bot_gap
 	for t_type in _turret_btns.keys():
 		var cfg := TurretData.get_config(t_type)
 		var btn: Button = _turret_btns[t_type]
@@ -311,6 +346,56 @@ func _apply_touch_mode_layout() -> void:
 	if _next_wave_btn != null:
 		_next_wave_btn.custom_minimum_size = Vector2(96.0 if _is_touch_mode else 94.0, card_h)
 		_next_wave_btn.add_theme_font_size_override("font_size", 12 if _is_touch_mode else 10)
+
+	# Position Top Bar, Bottom Dock, and Medal Toast — touch stays edge-anchored; desktop centers as one compact frame
+	if _is_touch_mode:
+		_top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		_top_bar.offset_left = 6.0
+		_top_bar.offset_right = -6.0
+		_top_bar.offset_top = top_off
+		_top_bar.offset_bottom = top_off + top_h
+
+		_bottom_dock.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		_bottom_dock.grow_horizontal = Control.GROW_DIRECTION_END
+		_bottom_dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_bottom_dock.offset_left = 6.0
+		_bottom_dock.offset_right = 6.0
+		_bottom_dock.offset_top = -bot_gap - dock_h
+		_bottom_dock.offset_bottom = -bot_gap
+
+		if _medal_toast_panel != null:
+			_medal_toast_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			_medal_toast_panel.offset_left = -370.0
+			_medal_toast_panel.offset_right = -12.0
+			_medal_toast_panel.offset_top = 60.0
+			_medal_toast_panel.offset_bottom = 114.0
+	else:
+		var b := _get_desktop_hud_bounds()
+		var hud_l: float = float(b["left"])
+		var hud_r: float = float(b["right"])
+
+		_top_bar.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_top_bar.grow_horizontal = Control.GROW_DIRECTION_END
+		_top_bar.offset_left = hud_l
+		_top_bar.offset_right = hud_r
+		_top_bar.offset_top = top_off
+		_top_bar.offset_bottom = top_off + top_h
+
+		_bottom_dock.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		_bottom_dock.grow_horizontal = Control.GROW_DIRECTION_END
+		_bottom_dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_bottom_dock.offset_left = hud_l
+		_bottom_dock.offset_right = hud_l
+		_bottom_dock.offset_top = -bot_gap - dock_h
+		_bottom_dock.offset_bottom = -bot_gap
+
+		if _medal_toast_panel != null:
+			_medal_toast_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			_medal_toast_panel.grow_horizontal = Control.GROW_DIRECTION_END
+			_medal_toast_panel.offset_left = maxf(hud_l, hud_r - 358.0)
+			_medal_toast_panel.offset_right = hud_r
+			_medal_toast_panel.offset_top = 60.0
+			_medal_toast_panel.offset_bottom = 114.0
 
 	if _inspector_panel != null:
 		_inspector_panel.add_theme_stylebox_override("panel", _make_box(COL_BG, COL_AMBER, 5, 1, 8 if _is_touch_mode else 10, 4 if _is_touch_mode else 6))
@@ -339,6 +424,7 @@ func _apply_touch_mode_layout() -> void:
 		_insp_drone_assign_btn.custom_minimum_size = Vector2(0, insp_btn_h)
 		_insp_drone_assign_btn.add_theme_font_size_override("font_size", insp_fsize)
 	_insp_layout_key = ""
+	_layout_inspector(_insp_drone_row != null and _insp_drone_row.visible)
 
 	if _wave_preview_panel != null:
 		if _is_touch_mode:
@@ -386,11 +472,13 @@ func _update_wave_preview_offset(_inspector_active_drone: bool) -> void:
 		_wave_preview_panel.offset_bottom = -4.0
 		_wave_preview_panel.offset_top = -86.0
 	else:
+		var b := _get_desktop_hud_bounds()
+		var hud_l: float = float(b["left"])
 		_wave_preview_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 		_wave_preview_panel.grow_horizontal = Control.GROW_DIRECTION_END
 		_wave_preview_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_wave_preview_panel.offset_left = 10.0
-		_wave_preview_panel.offset_right = 10.0
+		_wave_preview_panel.offset_left = hud_l
+		_wave_preview_panel.offset_right = hud_l
 		_wave_preview_panel.offset_bottom = -96.0
 		_wave_preview_panel.offset_top = -122.0
 
@@ -2563,23 +2651,7 @@ func update_inspector(turret: Turret, cash: int, drone_assign_aiming: bool = fal
 	var layout_key: String = "%d:%d:%d" % [1 if _is_touch_mode else 0, 1 if is_drone else 0, int(round(safe_w))]
 	if layout_key != _insp_layout_key:
 		_insp_layout_key = layout_key
-		if _is_touch_mode:
-			_inspector_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-			_inspector_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-			_inspector_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-			var insp_w: float = clampf(safe_w - 846.0, 340.0, 430.0)
-			_inspector_panel.offset_right = -6.0
-			_inspector_panel.offset_left = -6.0 - insp_w
-			_inspector_panel.offset_bottom = -4.0
-			_inspector_panel.offset_top = -124.0 if is_drone else -88.0
-		else:
-			_inspector_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-			_inspector_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-			_inspector_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-			_inspector_panel.offset_left = -336.0
-			_inspector_panel.offset_right = -10.0
-			_inspector_panel.offset_bottom = -10.0
-			_inspector_panel.offset_top = -120.0 if is_drone else -92.0
+		_layout_inspector(is_drone)
 		_update_wave_preview_offset(is_drone)
 
 	if is_drone:
