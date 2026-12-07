@@ -66,6 +66,7 @@ jobs:
           ~/.cache/godot-ci/godot --headless --import || true
           ~/.cache/godot-ci/godot --headless --export-release "Web" builds/web/index.html
           python3 tools/post_export_web.py builds/web
+          if [ -d web/armory ]; then cp -r web/armory builds/web/armory; fi
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

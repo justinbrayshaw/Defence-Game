@@ -1,0 +1,1759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0d110e" />
+  <title>S.A.W.P. — 3D Ordnance &amp; Threat Recognition Dossier</title>
+  <style>
+    :root {
+      --bg: #0d110e;
+      --panel: #141a15;
+      --panel-2: #101611;
+      --border: #2c3a2d;
+      --amber: #f5c247;
+      --brass: #b57e16;
+      --green: #57e07a;
+      --cyan: #4ae3ff;
+      --red: #e04d43;
+      --text: #e0eae0;
+      --muted: #8ea18e;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    #app {
+      display: grid;
+      grid-template-columns: 270px 1fr 310px;
+      grid-template-rows: 58px 1fr;
+      width: 100%;
+      height: 100%;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 18px;
+      background: #0b0f0c;
+      border-bottom: 2px solid var(--amber);
+      z-index: 10;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .reticle { width: 34px; height: 34px; flex-shrink: 0; }
+    .brand-title {
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--amber);
+      font-size: 16px;
+      line-height: 1.1;
+    }
+    .brand-sub {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 7px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 140ms, background 140ms, transform 90ms;
+    }
+    .btn:hover { border-color: var(--amber); background: #1a231c; }
+    .btn:active { transform: translateY(1px); }
+    .btn-brass { background: var(--brass); border-color: var(--amber); color: #ffffff; }
+    .btn-brass:hover { background: #c98d1c; border-color: #ffd66b; }
+    .btn-active { border-color: var(--green); background: rgba(87, 224, 122, 0.14); color: var(--green); }
+
+    aside.roster {
+      background: var(--panel-2);
+      border-right: 1px solid var(--border);
+      padding: 14px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .sec-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--amber);
+      text-transform: uppercase;
+      padding: 0 4px 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+    .unit-list { display: flex; flex-direction: column; gap: 6px; }
+    .unit-btn {
+      width: 100%;
+      text-align: left;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--border);
+      color: var(--text);
+      padding: 9px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 140ms;
+    }
+    .unit-btn:hover { border-color: #4b614d; background: #19221b; }
+    .unit-btn.selected {
+      background: #1a241c;
+      border-color: var(--amber);
+      border-left-color: var(--amber);
+      box-shadow: 0 0 0 1px rgba(245, 194, 71, 0.25);
+    }
+    .unit-name { font-weight: 700; font-size: 13px; letter-spacing: 0.04em; }
+    .unit-meta {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    main.viewport-wrap {
+      position: relative;
+      background: radial-gradient(circle at 50% 48%, #1a241c 0%, #0d120e 70%, #080b09 100%);
+      overflow: hidden;
+      min-width: 0;
+      min-height: 0;
+    }
+    #canvas-host {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+    #canvas-host canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+    .hud-overlay-top {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 10px;
+    }
+    .telemetry-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      background: rgba(11, 15, 12, 0.78);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 4px;
+      color: var(--green);
+      backdrop-filter: blur(4px);
+    }
+    .stamp-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      background: rgba(34, 14, 14, 0.8);
+      border: 1px solid var(--red);
+      padding: 5px 10px;
+      border-radius: 4px;
+      color: #ff8a82;
+    }
+    .hud-overlay-bottom {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
+    .hint-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(11, 15, 12, 0.72);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 4px;
+    }
+
+    aside.specs {
+      background: var(--panel-2);
+      border-left: 1px solid var(--border);
+      padding: 16px 15px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .spec-class {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--green);
+    }
+    .spec-title { font-size: 20px; font-weight: 800; letter-spacing: 0.04em; color: var(--amber); margin: 2px 0 4px; }
+    .spec-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); }
+    .spec-desc { font-size: 13px; line-height: 1.5; color: var(--text); margin: 0; }
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 8px 10px;
+    }
+    .stat-k {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .stat-v {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 2px;
+    }
+    .notes-box {
+      background: rgba(245, 194, 71, 0.07);
+      border-left: 3px solid var(--amber);
+      padding: 10px 11px;
+      border-radius: 0 5px 5px 0;
+      font-size: 12px;
+      line-height: 1.48;
+      color: #d6e2d5;
+    }
+    .export-box {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .export-note { font-size: 11px; line-height: 1.4; color: var(--muted); }
+    #export-status {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--green);
+      min-height: 15px;
+    }
+
+    @media (max-width: 980px) {
+      #app {
+        grid-template-columns: 1fr;
+        grid-template-rows: 54px auto minmax(340px, 52vh) auto;
+        overflow-y: auto;
+        height: auto;
+        min-height: 100%;
+      }
+      html, body { overflow: auto; }
+      aside.roster { border-right: none; border-bottom: 1px solid var(--border); padding: 10px 12px; }
+      .unit-list { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+      .unit-btn { min-width: 170px; flex-shrink: 0; }
+      aside.specs { border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="brand">
+        <svg class="reticle" viewBox="0 0 64 64" fill="none">
+          <circle cx="32" cy="32" r="24" stroke="#f5c247" stroke-width="3.2"/>
+          <circle cx="32" cy="32" r="14" stroke="#57e07a" stroke-width="2.8" stroke-dasharray="7 5"/>
+          <line x1="32" y1="3" x2="32" y2="17" stroke="#f5c247" stroke-width="3.2" stroke-linecap="round"/>
+          <line x1="32" y1="47" x2="32" y2="61" stroke="#f5c247" stroke-width="3.2" stroke-linecap="round"/>
+          <line x1="3" y1="32" x2="17" y2="32" stroke="#f5c247" stroke-width="3.2" stroke-linecap="round"/>
+          <line x1="47" y1="32" x2="61" y2="32" stroke="#f5c247" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="32" cy="32" r="5" fill="#e04d43"/>
+        </svg>
+        <div style="min-width:0">
+          <div class="brand-title">S.A.W.P. // 3D TECHNICAL DOSSIER</div>
+          <div class="brand-sub">Sovereign Ministry of Bastion Procurement — Recognition Manual</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a class="btn" href="../">Play Web App</a>
+        <a class="btn btn-brass" href="https://jmbr99.itch.io/sawp" target="_blank" rel="noopener">itch.io Page</a>
+      </div>
+    </header>
+
+    <aside class="roster">
+      <div>
+        <div class="sec-label">Approved Bastion Ordnance</div>
+        <div class="unit-list" id="turret-list"></div>
+      </div>
+      <div>
+        <div class="sec-label">Hostile Incursion Profiles</div>
+        <div class="unit-list" id="enemy-list"></div>
+      </div>
+    </aside>
+
+    <main class="viewport-wrap">
+      <div id="canvas-host"></div>
+      <div class="hud-overlay-top">
+        <div class="telemetry-pill" id="hud-feed">INSPECTION DECK // LIVE RENDER</div>
+        <div class="stamp-pill">FORM 42-B: AUTHORIZED</div>
+      </div>
+      <div class="hud-overlay-bottom">
+        <div class="ctrl-group">
+          <button class="btn btn-active" id="btn-live">Systems Active</button>
+          <button class="btn btn-active" id="btn-spin">Auto-Orbit</button>
+          <button class="btn" id="btn-wire">Tactical Scan</button>
+          <button class="btn" id="btn-reset">Reset Camera</button>
+        </div>
+        <div class="hint-pill">Drag to Orbit · Scroll/Pinch to Zoom</div>
+      </div>
+    </main>
+
+    <aside class="specs">
+      <div>
+        <div class="spec-class" id="spec-class"></div>
+        <div class="spec-title" id="spec-title"></div>
+        <div class="spec-code" id="spec-code"></div>
+      </div>
+      <p class="spec-desc" id="spec-desc"></p>
+      <div class="stat-grid" id="stat-grid"></div>
+      <div class="notes-box" id="spec-notes"></div>
+      <div class="export-box">
+        <button class="btn btn-brass" id="btn-glb" style="justify-content:center; width:100%;">
+          Export Current Model (.GLB)
+        </button>
+        <div class="export-note">
+          Exports a standard binary glTF (<code>.glb</code>) suitable for Sketchfab upload or external 3D inspection.
+        </div>
+        <div id="export-status"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+    const UNITS = [
+      {
+        id: 'tactical_diorama',
+        group: 'turret',
+        name: 'Combined-Arms Diorama',
+        short: '4-Unit Tactical Engagement Scene',
+        classification: 'Sovereign Ministry Showcase // Multi-Unit',
+        code: 'REF: DIORAMA-42B  |  SKETCHFAB READY',
+        desc: 'Miniature combined-arms tactical diorama pairing a Dragonfire HEL and HIMARS MLRS on fortified octagonal bastions engaging a shielded Trophy APS Tank while a twin-rotor Sky Fortress sweeps overhead.',
+        stats: [
+          ['Bastions', 'Dragonfire + HIMARS'],
+          ['Hostiles', 'APS Tank + Sky Boss'],
+          ['Format', 'PBR glTF 2.0 (.GLB)'],
+          ['Scale', '1 : 64 Tactical']
+        ],
+        notes: 'Ministry Showcase Piece: Built for direct 3D Sketchfab embedding on the itch.io storefront alongside individual unit inspections.',
+        camera: [9.8, 6.4, 10.2]
+      },
+      {
+        id: 'dragonfire_hel',
+        group: 'turret',
+        name: 'Dragonfire HEL',
+        short: 'Directed-Energy Laser · $160',
+        classification: 'Sovereign Bastion Platform // Slot [6]',
+        code: 'REF: HEL-06-MK4  |  TIER 1–4',
+        desc: 'Continuous directed-energy optical turret mounted on a reinforced octagonal bastion. Ramps thermal output over sustained contact, bypasses armor plating entirely, and inflicts 2.0× disruption against Trophy APS shields.',
+        stats: [
+          ['Deployment', '$160'],
+          ['Base / Max DPS', '50 → 578'],
+          ['Range (Lv1–4)', '235 – 315'],
+          ['APS Multiplier', '2.0×']
+        ],
+        notes: 'Field Advisory: Prioritize sustained target lock on APS Tanks and Sky Fortresses to maximize thermal ramp efficiency (up to 2.75× at Tier 4).',
+        camera: [5.0, 3.6, 5.4]
+      },
+      {
+        id: 'himars_mlrs',
+        group: 'turret',
+        name: 'HIMARS MLRS',
+        short: 'Thermobaric Salvo · $185',
+        classification: 'Sovereign Bastion Platform // Slot [7]',
+        code: 'REF: MLRS-07-MK4  |  TIER 1–4',
+        desc: 'Long-range 6-tube precision artillery pod engineered to saturate armored ground convoys across adjacent corridors. Detonations deposit lingering thermobaric fire pools along roadway chokepoints.',
+        stats: [
+          ['Deployment', '$185'],
+          ['Salvo Size', '3 → 6 Rockets'],
+          ['Range (Lv1–4)', '345 – 445'],
+          ['Burn Pool DPS', '14 → 50 /s']
+        ],
+        notes: 'Field Advisory: Ground-only ordnance. Position on interior bastions to leverage extreme firing envelope over switchback corners.',
+        camera: [5.4, 3.6, 5.8]
+      },
+      {
+        id: 'vulcan_ciws',
+        group: 'turret',
+        name: 'Vulcan CIWS',
+        short: 'Rotary Autocannon · $70',
+        classification: 'Sovereign Bastion Platform // Slot [1]',
+        code: 'REF: CIWS-01-MK4  |  TIER 1–4',
+        desc: 'Six-barrel high-velocity rotary cannon providing economical point defense against light reconnaissance vehicles, FPV drone swarms, and low-altitude assault gunships.',
+        stats: [
+          ['Deployment', '$70'],
+          ['Fire Rate', '6.2 → 11.5 /s'],
+          ['Range (Lv1–4)', '175 – 240'],
+          ['Target Profile', 'GND + AIR']
+        ],
+        notes: 'Field Advisory: Exempt from Parliamentary Subcommittee Procurement Freezes under Statutory Baseline Readiness Act Section 4.',
+        camera: [4.8, 3.4, 5.2]
+      },
+      {
+        id: 'trophy_aps_tank',
+        group: 'enemy',
+        name: 'Trophy APS Tank',
+        short: 'Shielded MBT · 420 HP + 240 SHD',
+        classification: 'Hostile Armored Incursion // Ground',
+        code: 'THREAT: APS-MBT  |  HQ PENALTY: 2',
+        desc: 'Heavy main battle tank fitted with a regenerating hard-kill Active Protection System dome. Absorbs incoming kinetic and explosive fire until the energy envelope collapses; regenerates after 3.4s without contact.',
+        stats: [
+          ['Hull / Shield', '420 / 240'],
+          ['Armor Rating', '50%'],
+          ['Shield Regen', '40 /s'],
+          ['Bounty', '$56']
+        ],
+        notes: 'Countermeasure Doctrine: Assign Dragonfire HEL beams (2× shield damage) or sustained Vulcan saturation to prevent shield recharge.',
+        camera: [6.0, 3.8, 6.2]
+      },
+      {
+        id: 'sky_fortress',
+        group: 'enemy',
+        name: 'Sky Fortress',
+        short: 'Twin-Rotor Air Boss · 1500 HP',
+        classification: 'Hostile Strategic Airframe // Aerial Boss',
+        code: 'THREAT: HAG-BOSS  |  HQ PENALTY: 4',
+        desc: 'Armored twin-rotor heavy assault gunship traversing direct aerial corridors toward Command Headquarters. Immune to ground-only artillery and thermobaric fire pools.',
+        stats: [
+          ['Airframe HP', '1,500'],
+          ['Armor Rating', '48%'],
+          ['Cruise Speed', '42 u/s'],
+          ['Bounty', '$145']
+        ],
+        notes: 'Countermeasure Doctrine: Engage early along aerial approach corridors using Patriot SAM batteries (1.65× air bonus), Cryo emitters, and Dragonfire lasers.',
+        camera: [6.8, 4.1, 6.8]
+      },
+      {
+        id: 'siege_juggernaut',
+        group: 'enemy',
+        name: 'Siege Juggernaut',
+        short: 'Super-Heavy Boss · 1650 HP',
+        classification: 'Hostile Super-Heavy Armor // Ground Boss',
+        code: 'THREAT: SJG-BOSS  |  HQ PENALTY: 5',
+        desc: 'Twin-cannon super-heavy siege landship clad in 66% composite armor plating. Advances slowly but absorbs sustained light-caliber gunfire with minimal hull loss.',
+        stats: [
+          ['Hull HP', '1,650'],
+          ['Armor Rating', '66%'],
+          ['Speed', '31 u/s'],
+          ['Bounty', '$135']
+        ],
+        notes: 'Countermeasure Doctrine: Pair Cryo Emitter slow fields with high-penetration Howitzers (100% AP at Tier 4) or ramped Dragonfire beams.',
+        camera: [6.4, 3.8, 6.4]
+      }
+    ];
+
+    // Renderer, Studio Environment Map (PMREM), & Scene
+    const host = document.getElementById('canvas-host');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0c110d);
+    scene.fog = new THREE.FogExp2(0x0c110d, 0.032);
+
+    // Subtle studio reflections make metallic bevels, brass, and cockpit glass pop!
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.52;
+
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 120);
+    camera.position.set(5.0, 3.6, 5.4);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 14.0;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.target.set(0, 0.78, 0);
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.1;
+
+    // 3-Point Tactical Studio Lighting
+    scene.add(new THREE.HemisphereLight(0xd4e8d6, 0x161f18, 0.65));
+
+    const sun = new THREE.DirectionalLight(0xfff2da, 2.2);
+    sun.position.set(-7, 11, 6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 28;
+    sun.shadow.camera.left = -6.5;
+    sun.shadow.camera.right = 6.5;
+    sun.shadow.camera.top = 6.5;
+    sun.shadow.camera.bottom = -6.5;
+    sun.shadow.bias = -0.0004;
+    scene.add(sun);
+
+    const rimCyan = new THREE.DirectionalLight(0x52e5ff, 1.05);
+    rimCyan.position.set(8, 4.5, -6);
+    scene.add(rimCyan);
+
+    const rimAmber = new THREE.PointLight(0xf5c247, 1.3, 15);
+    rimAmber.position.set(-4.5, 2.4, -4.5);
+    scene.add(rimAmber);
+
+    // Procedural Canvas Micro-Textures (Brushed Armor, Concrete Grain, Hex Energy Shield)
+    function makeArmorBumpTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, 256, 256);
+      // Subtle panel seams & brushed grain
+      ctx.strokeStyle = '#525252';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(6, 6, 118, 118);
+      ctx.strokeRect(132, 6, 118, 118);
+      ctx.strokeRect(6, 132, 244, 118);
+      // Corner rivets
+      ctx.fillStyle = '#b4b4b4';
+      for (const [rx, ry] of [[14,14],[116,14],[14,116],[116,116],[140,14],[242,14],[140,116],[242,116],[14,140],[242,140],[14,242],[242,242]]) {
+        ctx.beginPath(); ctx.arc(rx, ry, 2.3, 0, Math.PI * 2); ctx.fill();
+      }
+      // Fine grain
+      for (let i = 0; i < 900; i++) {
+        const v = 115 + Math.floor(Math.random() * 26);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    function makeConcreteBumpTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4000; i++) {
+        const v = 90 + Math.floor(Math.random() * 76);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 3);
+      return tex;
+    }
+
+    function makeHexShieldTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(130, 245, 255, 0.85)';
+      ctx.lineWidth = 1.6;
+      const r = 18;
+      const dx = r * 1.5;
+      const dy = r * Math.sqrt(3);
+      for (let row = -1; row < 10; row++) {
+        for (let col = -1; col < 12; col++) {
+          const cx = col * dx;
+          const cy = row * dy + (col % 2 ? dy * 0.5 : 0);
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            const px = cx + Math.cos(a) * r;
+            const py = cy + Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 2);
+      return tex;
+    }
+
+    const armorBump = makeArmorBumpTexture();
+    const concreteBump = makeConcreteBumpTexture();
+    const hexShieldTex = makeHexShieldTexture();
+
+    // Inspection Floor Grid + Radar Rings
+    const floorGroup = new THREE.Group();
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x101711, roughness: 0.9, metalness: 0.12 });
+    const floorMesh = new THREE.Mesh(new THREE.CircleGeometry(15, 64), floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.receiveShadow = true;
+    floorGroup.add(floorMesh);
+
+    const grid = new THREE.GridHelper(22, 22, 0x3b543e, 0x1a251c);
+    grid.position.y = 0.005;
+    floorGroup.add(grid);
+
+    [2.35, 3.65, 5.25].forEach((r, i) => {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(r - 0.022, r + 0.022, 72),
+        new THREE.MeshBasicMaterial({
+          color: i === 0 ? 0xf5c247 : 0x57e07a,
+          transparent: true,
+          opacity: i === 0 ? 0.45 : 0.2,
+          side: THREE.DoubleSide
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.012;
+      floorGroup.add(ring);
+    });
+    scene.add(floorGroup);
+
+    // Rich PBR Materials
+    const M = {
+      concrete: new THREE.MeshStandardMaterial({ color: 0x677066, roughness: 0.86, metalness: 0.06, bumpMap: concreteBump, bumpScale: 0.025 }),
+      concreteDark: new THREE.MeshStandardMaterial({ color: 0x3a423a, roughness: 0.9, metalness: 0.12, bumpMap: concreteBump, bumpScale: 0.02 }),
+      olive: new THREE.MeshStandardMaterial({ color: 0x45563d, roughness: 0.54, metalness: 0.34, bumpMap: armorBump, bumpScale: 0.016 }),
+      oliveDark: new THREE.MeshStandardMaterial({ color: 0x283326, roughness: 0.5, metalness: 0.44, bumpMap: armorBump, bumpScale: 0.014 }),
+      gunmetal: new THREE.MeshStandardMaterial({ color: 0x333b40, roughness: 0.32, metalness: 0.84 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x89949b, roughness: 0.24, metalness: 0.9 }),
+      chrome: new THREE.MeshStandardMaterial({ color: 0xd8e0e6, roughness: 0.12, metalness: 0.96 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xdca734, roughness: 0.28, metalness: 0.88 }),
+      amberGlow: new THREE.MeshStandardMaterial({ color: 0xf5c247, emissive: 0xf5a623, emissiveIntensity: 1.5, roughness: 0.2 }),
+      crimson: new THREE.MeshStandardMaterial({ color: 0xa33128, roughness: 0.42, metalness: 0.32, bumpMap: armorBump, bumpScale: 0.012 }),
+      tread: new THREE.MeshStandardMaterial({ color: 0x191d1a, roughness: 0.88, metalness: 0.22 }),
+      slateHull: new THREE.MeshStandardMaterial({ color: 0x3a4b52, roughness: 0.46, metalness: 0.48, bumpMap: armorBump, bumpScale: 0.016 }),
+      slateDark: new THREE.MeshStandardMaterial({ color: 0x232e33, roughness: 0.44, metalness: 0.56 }),
+      airHull: new THREE.MeshStandardMaterial({ color: 0x39434b, roughness: 0.4, metalness: 0.58, bumpMap: armorBump, bumpScale: 0.012 }),
+      airLight: new THREE.MeshStandardMaterial({ color: 0x54616b, roughness: 0.38, metalness: 0.54 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x2ec7eb, emissive: 0x0c4254, emissiveIntensity: 0.75, roughness: 0.08, metalness: 0.35, clearcoat: 1.0 }),
+      laserCore: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      laserOuter: new THREE.MeshBasicMaterial({ color: 0xff3b9a, transparent: true, opacity: 0.55 }),
+      laserLens: new THREE.MeshStandardMaterial({ color: 0xff52a8, emissive: 0xff2b88, emissiveIntensity: 2.3, roughness: 0.1, metalness: 0.3 }),
+      cyanGlow: new THREE.MeshStandardMaterial({ color: 0x5ce8ff, emissive: 0x22c6f0, emissiveIntensity: 1.9, roughness: 0.15 }),
+      shieldDome: new THREE.MeshPhysicalMaterial({
+        color: 0x38d9ff,
+        emissive: 0x156e8f,
+        emissiveIntensity: 0.65,
+        transparent: true,
+        opacity: 0.2,
+        roughness: 0.08,
+        metalness: 0.1,
+        clearcoat: 1.0,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      }),
+      shieldHex: new THREE.MeshBasicMaterial({
+        map: hexShieldTex,
+        color: 0x7ef2ff,
+        transparent: true,
+        opacity: 0.38,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      }),
+      rotorDisc: new THREE.MeshBasicMaterial({ color: 0xd0e2eb, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+    };
+
+    // Sculpted Geometry Helpers (zero blocky raw boxes!)
+    function extrudeProfile(pts, depth, bevel = 0.055, segs = 3) {
+      const shape = new THREE.Shape();
+      pts.forEach(([x, y], i) => { if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y); });
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: bevel > 0,
+        bevelThickness: bevel,
+        bevelSize: bevel,
+        bevelSegments: segs,
+        curveSegments: 16
+      });
+      geo.translate(0, 0, -depth * 0.5);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function latheProfile(pts, segs = 28) {
+      const v2 = pts.map(([r, y]) => new THREE.Vector2(r, y));
+      const geo = new THREE.LatheGeometry(v2, segs);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function addShadows(obj) {
+      obj.traverse(c => {
+        if (c.isMesh && !c.userData.noShadow) {
+          c.castShadow = true;
+          c.receiveShadow = true;
+        }
+      });
+      return obj;
+    }
+
+    // Sculpted Chamfered Octagonal Concrete Bastion Pad
+    function buildOctagonalPad() {
+      const g = new THREE.Group();
+      // Multi-tier chamfered concrete foundation via LatheGeometry with 8 sides
+      const padGeo = latheProfile([
+        [0.01, 0.0], [1.96, 0.0], [1.92, 0.14], [1.74, 0.28], [1.60, 0.30], [1.56, 0.40], [0.98, 0.42], [0.01, 0.42]
+      ], 8);
+      const pad = new THREE.Mesh(padGeo, M.concrete);
+      pad.rotation.y = Math.PI / 8;
+      g.add(pad);
+
+      // Dark outer reinforcement rim & corner tie-down lugs
+      const rim = new THREE.Mesh(latheProfile([[1.76, 0.0], [1.98, 0.0], [1.94, 0.16], [1.74, 0.27], [1.72, 0.16]], 8), M.concreteDark);
+      rim.rotation.y = Math.PI / 8;
+      g.add(rim);
+
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const rib = new THREE.Mesh(extrudeProfile([[-0.07, 0], [0.07, 0], [0.05, 0.22], [-0.05, 0.22]], 0.34, 0.02, 2), M.gunmetal);
+        rib.position.set(Math.cos(a) * 1.62, 0.16, Math.sin(a) * 1.62);
+        rib.rotation.y = -a + Math.PI / 2;
+        g.add(rib);
+
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.08, 6), M.steel);
+        bolt.position.set(Math.cos(a) * 1.38, 0.42, Math.sin(a) * 1.38);
+        g.add(bolt);
+      }
+
+      // Machined armored slewing bearing ring with gear teeth collar
+      const slewing = new THREE.Mesh(latheProfile([
+        [0.82, 0.40], [1.06, 0.40], [1.02, 0.50], [0.94, 0.56], [0.82, 0.56]
+      ], 28), M.gunmetal);
+      g.add(slewing);
+
+      const brassRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.032, 10, 36), M.brass);
+      brassRing.rotation.x = Math.PI / 2;
+      brassRing.position.y = 0.52;
+      g.add(brassRing);
+
+      // 3 Veteran Emeritus brass chevrons along front lip
+      for (let i = -1; i <= 1; i++) {
+        const chev = new THREE.Mesh(extrudeProfile([[-0.09, -0.04], [0, 0.05], [0.09, -0.04], [0.09, 0.01], [0, 0.10], [-0.09, 0.01]], 0.035, 0.008, 2), M.brass);
+        chev.rotation.x = -Math.PI / 2;
+        chev.position.set(i * 0.25, 0.43, 1.24);
+        g.add(chev);
+      }
+      return g;
+    }
+
+    // 1. DRAGONFIRE HEL — Sculpted Faceted Optical Directed-Energy Turret
+    function buildDragonfire() {
+      const root = new THREE.Group();
+      root.name = 'Dragonfire_HEL';
+      root.add(buildOctagonalPad());
+
+      const head = new THREE.Group();
+      head.position.y = 0.56;
+      root.add(head);
+
+      // Sculpted stealth-faceted capacitor hull (beveled side profile extruded across width)
+      const hullGeo = extrudeProfile([
+        [-0.78, 0.0], [0.64, 0.0], [0.76, 0.18], [0.56, 0.54], [0.16, 0.72], [-0.52, 0.68], [-0.82, 0.36]
+      ], 0.92, 0.06, 3);
+      hullGeo.rotateY(Math.PI / 2);
+      const hull = new THREE.Mesh(hullGeo, M.oliveDark);
+      hull.position.set(0, 0.06, 0.02);
+      head.add(hull);
+
+      // Top chamfered optical spine cowling
+      const spineGeo = extrudeProfile([
+        [-0.48, 0], [0.40, 0], [0.28, 0.20], [-0.36, 0.20]
+      ], 0.54, 0.04, 3);
+      spineGeo.rotateY(Math.PI / 2);
+      const spine = new THREE.Mesh(spineGeo, M.gunmetal);
+      spine.position.set(0, 0.74, -0.08);
+      head.add(spine);
+
+      // Curved coolant heat-pipes + angled heat-sink louver blades on both flanks
+      for (const s of [-1, 1]) {
+        const pipeCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(s * 0.44, 0.62, -0.42),
+          new THREE.Vector3(s * 0.66, 0.52, -0.22),
+          new THREE.Vector3(s * 0.68, 0.34, 0.12),
+          new THREE.Vector3(s * 0.48, 0.30, 0.42)
+        ]);
+        head.add(new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 18, 0.042, 10, false), M.steel));
+
+        for (let i = 0; i < 5; i++) {
+          const fin = new THREE.Mesh(extrudeProfile([[-0.08, -0.14], [0.10, -0.10], [0.08, 0.14], [-0.08, 0.12]], 0.04, 0.01, 2), M.steel);
+          fin.position.set(s * 0.58, 0.36, -0.44 + i * 0.20);
+          fin.rotation.y = s * 0.22;
+          head.add(fin);
+        }
+
+        const glowStrip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.82, 10), M.laserLens);
+        glowStrip.rotation.x = Math.PI / 2;
+        glowStrip.position.set(s * 0.54, 0.56, -0.02);
+        head.add(glowStrip);
+      }
+
+      // Articulated Electro-Optical FLIR Tracking Ball + Parabolic Micro-Dish
+      const flirPed = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.10, 0.26, 12), M.gunmetal);
+      flirPed.position.set(-0.28, 0.96, -0.26);
+      head.add(flirPed);
+      const flirBall = new THREE.Mesh(new THREE.SphereGeometry(0.18, 20, 16), M.steel);
+      flirBall.position.set(-0.28, 1.14, -0.26);
+      head.add(flirBall);
+      const flirEye = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 14), M.glass);
+      flirEye.rotation.x = Math.PI / 2;
+      flirEye.position.set(-0.28, 1.14, -0.10);
+      head.add(flirEye);
+
+      const dishStem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.32, 10), M.gunmetal);
+      dishStem.position.set(0.30, 0.98, -0.34);
+      head.add(dishStem);
+      const dish = new THREE.Mesh(latheProfile([[0.01, 0], [0.12, 0.02], [0.22, 0.07], [0.28, 0.15]], 20), M.steel);
+      dish.position.set(0.30, 1.16, -0.32);
+      dish.rotation.x = Math.PI * 0.42;
+      head.add(dish);
+
+      // Sculpted LatheGeometry Optical Emitter Bell + Brass Focusing Rings
+      const emitterPivot = new THREE.Group();
+      emitterPivot.position.set(0, 0.46, 0.56);
+      head.add(emitterPivot);
+
+      const bellGeo = latheProfile([
+        [0.01, 0.0], [0.36, 0.0], [0.34, 0.22], [0.26, 0.48], [0.29, 0.66], [0.24, 0.86], [0.20, 0.86], [0.16, 0.72]
+      ], 28);
+      bellGeo.rotateX(Math.PI / 2);
+      emitterPivot.add(new THREE.Mesh(bellGeo, M.gunmetal));
+
+      for (const [z, rad] of [[0.24, 0.33], [0.50, 0.27], [0.76, 0.26]]) {
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.036, 12, 28), M.brass);
+        collar.position.z = z;
+        emitterPivot.add(collar);
+      }
+
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), M.laserLens);
+      lens.position.z = 0.78;
+      lens.scale.z = 0.48;
+      emitterPivot.add(lens);
+
+      // Animated Beam
+      const beamGroup = new THREE.Group();
+      beamGroup.position.z = 0.84;
+      const beamLen = 5.4;
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, beamLen, 12), M.laserCore);
+      core.rotation.x = Math.PI / 2; core.position.z = beamLen * 0.5; core.userData.noShadow = true;
+      const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, beamLen, 16), M.laserOuter);
+      outer.rotation.x = Math.PI / 2; outer.position.z = beamLen * 0.5; outer.userData.noShadow = true;
+      const beamLight = new THREE.PointLight(0xff3b9a, 3.2, 7);
+      beamLight.position.set(0, 0, 1.1);
+      beamGroup.add(core, outer, beamLight);
+      emitterPivot.add(beamGroup);
+
+      addShadows(root);
+      return {
+        root,
+        update(t, live) {
+          beamGroup.visible = live;
+          if (live) {
+            head.rotation.y = Math.sin(t * 0.82) * 0.36;
+            const pulse = 1.0 + Math.sin(t * 18.0) * 0.18;
+            outer.scale.set(pulse, 1, pulse);
+            beamLight.intensity = 2.6 + Math.sin(t * 14.0) * 0.9;
+          } else {
+            head.rotation.y *= 0.92;
+          }
+        }
+      };
+    }
+
+    // 2. HIMARS MLRS — Beveled Swivel Turntable + Hydraulic Elevating 6-Tube Pod + Ogive Rockets
+    function buildHimars() {
+      const root = new THREE.Group();
+      root.name = 'HIMARS_MLRS';
+      root.add(buildOctagonalPad());
+
+      const turret = new THREE.Group();
+      turret.position.y = 0.56;
+      root.add(turret);
+
+      // Chamfered armored swivel base + trunnion yokes
+      const baseGeo = extrudeProfile([
+        [-0.78, 0], [0.76, 0], [0.84, 0.14], [0.68, 0.30], [-0.70, 0.30], [-0.84, 0.14]
+      ], 1.24, 0.05, 3);
+      baseGeo.rotateY(Math.PI / 2);
+      turret.add(new THREE.Mesh(baseGeo, M.oliveDark));
+
+      for (const s of [-1, 1]) {
+        const yoke = new THREE.Mesh(extrudeProfile([
+          [-0.28, 0], [0.22, 0], [0.14, 0.56], [-0.18, 0.56]
+        ], 0.12, 0.03, 2), M.gunmetal);
+        yoke.rotation.y = Math.PI / 2;
+        yoke.position.set(s * 0.68, 0.24, -0.34);
+        turret.add(yoke);
+
+        // Twin Chrome Hydraulic Elevation Cylinders
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.62, 12), M.gunmetal);
+        cyl.position.set(s * 0.54, 0.34, 0.24);
+        cyl.rotation.x = -0.36;
+        turret.add(cyl);
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.58, 10), M.chrome);
+        rod.position.set(s * 0.54, 0.60, 0.14);
+        rod.rotation.x = -0.36;
+        turret.add(rod);
+      }
+
+      // Sculpted Beveled Rocket Launcher Pod
+      const podPivot = new THREE.Group();
+      podPivot.position.set(0, 0.66, -0.32);
+      podPivot.rotation.x = -0.44;
+      turret.add(podPivot);
+
+      // Outer contoured armored pod shroud
+      const podGeo = extrudeProfile([
+        [-0.64, -0.30], [0.64, -0.30], [0.68, 0.26], [0.54, 0.42], [-0.54, 0.42], [-0.68, 0.26]
+      ], 1.82, 0.055, 3);
+      const pod = new THREE.Mesh(podGeo, M.olive);
+      pod.position.set(0, 0.16, 0.48);
+      podPivot.add(pod);
+
+      // Machined brass structural straps wrapping the pod
+      for (const z of [-0.14, 0.48, 1.08]) {
+        const strap = new THREE.Mesh(extrudeProfile([
+          [-0.68, -0.32], [0.68, -0.32], [0.71, 0.27], [0.56, 0.44], [-0.56, 0.44], [-0.71, 0.27]
+        ], 0.08, 0.015, 2), M.gunmetal);
+        strap.position.set(0, 0.16, z);
+        podPivot.add(strap);
+      }
+
+      // Recessed dark launch face + 6 machined launch tubes with ogive LatheGeometry warheads
+      const rockets = [];
+      const ogiveGeo = latheProfile([
+        [0.001, 0.34], [0.06, 0.24], [0.105, 0.12], [0.115, 0.0], [0.115, -0.45]
+      ], 18);
+      ogiveGeo.rotateX(Math.PI / 2);
+
+      for (const ry of [0.02, 0.34]) {
+        for (const cx of [-0.36, 0, 0.36]) {
+          const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.94, 16), M.gunmetal);
+          tube.rotation.x = Math.PI / 2;
+          tube.position.set(cx, ry, 0.48);
+          podPivot.add(tube);
+
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 8, 18), M.brass);
+          rim.position.set(cx, ry, 1.44);
+          podPivot.add(rim);
+
+          const rocket = new THREE.Mesh(ogiveGeo, M.amberGlow);
+          rocket.position.set(cx, ry, 1.36);
+          podPivot.add(rocket);
+          rockets.push(rocket);
+        }
+      }
+
+      // Sloped rear blast deflector louver hood
+      const hood = new THREE.Mesh(extrudeProfile([
+        [-0.58, -0.26], [0.58, -0.26], [0.52, 0.34], [-0.52, 0.34]
+      ], 0.08, 0.025, 2), M.steel);
+      hood.position.set(0, 0.12, -0.56);
+      hood.rotation.x = 0.24;
+      podPivot.add(hood);
+
+      const flashLight = new THREE.PointLight(0xff8c24, 0, 7);
+      flashLight.position.set(0, 0.35, 1.85);
+      podPivot.add(flashLight);
+
+      addShadows(root);
+      return {
+        root,
+        update(t, live) {
+          if (live) {
+            turret.rotation.y = Math.sin(t * 0.55) * 0.32;
+            podPivot.rotation.x = -0.38 - Math.sin(t * 1.1) * 0.10;
+            const cycle = (t * 0.72) % 1.0;
+            flashLight.intensity = cycle < 0.24 ? (3.6 * (1.0 - cycle / 0.24)) : 0.0;
+            rockets.forEach((r, idx) => {
+              const offset = ((t * 1.55 + idx * 0.17) % 1.0);
+              r.position.z = 1.34 + (offset < 0.16 ? offset * 2.4 : 0.0);
+            });
+          } else {
+            podPivot.rotation.x = -0.44;
+            flashLight.intensity = 0;
+            rockets.forEach(r => { r.position.z = 1.36; });
+          }
+        }
+      };
+    }
+
+    // 3. VULCAN CIWS — Sculpted Phalanx Radome + Helical Ammo Drum + 6-Barrel Gatling
+    function buildVulcan() {
+      const root = new THREE.Group();
+      root.name = 'Vulcan_CIWS';
+      root.add(buildOctagonalPad());
+
+      const head = new THREE.Group();
+      head.position.y = 0.56;
+      root.add(head);
+
+      // Contoured armored turret carriage
+      const bodyGeo = extrudeProfile([
+        [-0.64, 0.0], [0.60, 0.0], [0.66, 0.24], [0.46, 0.58], [-0.46, 0.62], [-0.68, 0.32]
+      ], 0.88, 0.06, 3);
+      bodyGeo.rotateY(Math.PI / 2);
+      head.add(new THREE.Mesh(bodyGeo, M.olive));
+
+      // Signature Phalanx-style contoured ogive search/track radome on top
+      const radome = new THREE.Mesh(latheProfile([
+        [0.01, 1.32], [0.16, 1.28], [0.28, 1.16], [0.33, 0.96], [0.34, 0.62], [0.38, 0.56]
+      ], 26), M.steel);
+      radome.position.set(0, 0.06, -0.18);
+      head.add(radome);
+
+      const radomeBand = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.025, 10, 28), M.brass);
+      radomeBand.rotation.x = Math.PI / 2;
+      radomeBand.position.set(0, 0.88, -0.18);
+      head.add(radomeBand);
+
+      // Side Cylindrical Helical Ammo Drum + Curved Brass Feed Chute
+      const drum = new THREE.Mesh(latheProfile([
+        [0.01, -0.26], [0.32, -0.26], [0.38, -0.20], [0.38, 0.20], [0.32, 0.26], [0.01, 0.26]
+      ], 24), M.oliveDark);
+      drum.rotation.z = Math.PI / 2;
+      drum.position.set(-0.68, 0.34, -0.06);
+      head.add(drum);
+
+      const chuteCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.56, 0.42, 0.14),
+        new THREE.Vector3(-0.36, 0.44, 0.34),
+        new THREE.Vector3(-0.16, 0.38, 0.48)
+      ]);
+      head.add(new THREE.Mesh(new THREE.TubeGeometry(chuteCurve, 14, 0.065, 8, false), M.brass));
+
+      // Right-flank FLIR optical sensor pod
+      const podArm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.30, 10), M.gunmetal);
+      podArm.rotation.z = Math.PI / 2;
+      podArm.position.set(0.56, 0.38, 0.10);
+      head.add(podArm);
+      const sensorSphere = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 16), M.gunmetal);
+      sensorSphere.position.set(0.72, 0.38, 0.12);
+      head.add(sensorSphere);
+      const sensorGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 14), M.glass);
+      sensorGlass.rotation.x = Math.PI / 2;
+      sensorGlass.position.set(0.72, 0.38, 0.27);
+      head.add(sensorGlass);
+
+      // Precision Rotating 6-Barrel Gatling Assembly with Vented Shroud
+      const barrelGroup = new THREE.Group();
+      barrelGroup.position.set(0, 0.34, 0.56);
+      head.add(barrelGroup);
+
+      const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.42, 18), M.gunmetal);
+      shroud.rotation.x = Math.PI / 2;
+      shroud.position.z = 0.18;
+      barrelGroup.add(shroud);
+
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.044, 1.56, 10), M.gunmetal);
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(Math.cos(a) * 0.135, Math.sin(a) * 0.135, 0.78);
+        barrelGroup.add(barrel);
+      }
+      for (const z of [0.55, 1.02, 1.44]) {
+        const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.075, 18), M.brass);
+        clamp.rotation.x = Math.PI / 2;
+        clamp.position.z = z;
+        barrelGroup.add(clamp);
+      }
+
+      const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 1), M.amberGlow);
+      flash.position.set(0, 0.34, 2.22);
+      flash.userData.noShadow = true;
+      const flashLight = new THREE.PointLight(0xffb838, 2.6, 6);
+      flashLight.position.set(0, 0.34, 2.28);
+      head.add(flash, flashLight);
+
+      addShadows(root);
+      return {
+        root,
+        update(t, live) {
+          flash.visible = live;
+          if (live) {
+            barrelGroup.rotation.z = t * 24.0;
+            head.rotation.y = Math.sin(t * 1.05) * 0.40;
+            const s = 0.72 + Math.abs(Math.sin(t * 38.0)) * 0.7;
+            flash.scale.set(s, s, s * 1.7);
+            flash.rotation.z = t * 18.0;
+            flashLight.intensity = 1.6 + Math.abs(Math.sin(t * 38.0)) * 2.2;
+          } else {
+            flashLight.intensity = 0;
+          }
+        }
+      };
+    }
+
+    // 4. TROPHY APS TANK — Real Sloped Composite MBT + Wedge Turret + Hex APS Dome
+    function buildApsTank() {
+      const root = new THREE.Group();
+      root.name = 'Trophy_APS_Tank';
+
+      // Sculpted Looped Tank Tracks + 6 Road Wheels per side + Sloped Reactive Armor Skirts
+      const trackLoopGeo = extrudeProfile([
+        [-1.36, 0.04], [1.34, 0.04], [1.62, 0.28], [1.54, 0.50], [-1.52, 0.50], [-1.62, 0.26]
+      ], 0.44, 0.04, 3);
+      trackLoopGeo.rotateY(Math.PI / 2);
+
+      const skirtGeo = extrudeProfile([
+        [-1.56, 0.26], [1.58, 0.26], [1.66, 0.52], [-1.60, 0.52]
+      ], 0.10, 0.025, 2);
+      skirtGeo.rotateY(Math.PI / 2);
+
+      for (const s of [-1, 1]) {
+        const track = new THREE.Mesh(trackLoopGeo, M.tread);
+        track.position.set(s * 0.94, 0.02, 0);
+        root.add(track);
+
+        const skirt = new THREE.Mesh(skirtGeo, M.slateHull);
+        skirt.position.set(s * 1.16, 0.06, 0);
+        root.add(skirt);
+
+        for (let i = 0; i < 6; i++) {
+          const z = -1.24 + i * 0.50;
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.48, 16), M.gunmetal);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(s * 0.94, 0.22, z);
+          root.add(wheel);
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.51, 10), M.steel);
+          hub.rotation.z = Math.PI / 2;
+          hub.position.set(s * 0.94, 0.22, z);
+          root.add(hub);
+        }
+      }
+
+      // Sculpted Sloped Composite Main Hull (Abrams/Challenger side profile!)
+      const hullGeo = extrudeProfile([
+        [-1.54, 0.26], [1.26, 0.24], [1.72, 0.48], [1.10, 0.74], [-1.42, 0.78], [-1.62, 0.54]
+      ], 1.48, 0.06, 3);
+      hullGeo.rotateY(Math.PI / 2);
+      root.add(new THREE.Mesh(hullGeo, M.slateHull));
+
+      // Engine deck louvered grill + rear exhaust mufflers
+      const grill = new THREE.Mesh(extrudeProfile([[-0.52, 0], [0.52, 0], [0.48, 0.08], [-0.48, 0.08]], 0.76, 0.02, 2), M.slateDark);
+      grill.position.set(0, 0.80, -1.04);
+      root.add(grill);
+
+      // Armored recessed headlights
+      for (const s of [-0.56, 0.56]) {
+        const guard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.14), M.gunmetal);
+        guard.position.set(s, 0.62, 1.44);
+        root.add(guard);
+        const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.08, 12), M.amberGlow);
+        hl.rotation.x = Math.PI / 2;
+        hl.position.set(s, 0.62, 1.50);
+        root.add(hl);
+      }
+
+      // Faceted Stealth Wedge Turret (ExtrudeGeometry top-down wedge profile with crisp bevel!)
+      const turret = new THREE.Group();
+      turret.position.set(0, 0.82, -0.02);
+      root.add(turret);
+
+      const wedgeGeo = extrudeProfile([
+        [-0.44, 0.96], [0.44, 0.96], [0.78, 0.34], [0.72, -0.78], [0.48, -1.10], [-0.48, -1.10], [-0.72, -0.78], [-0.78, 0.34]
+      ], 0.44, 0.07, 3);
+      wedgeGeo.rotateX(Math.PI / 2);
+      const tMesh = new THREE.Mesh(wedgeGeo, M.slateHull);
+      tMesh.position.y = 0.26;
+      turret.add(tMesh);
+
+      // Commander cupola + hatch + CITV panoramic sight + whip antenna
+      const cupola = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.16, 18), M.slateDark);
+      cupola.position.set(-0.32, 0.58, -0.22);
+      turret.add(cupola);
+      const sight = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.22, 14), M.gunmetal);
+      sight.position.set(0.32, 0.62, 0.08);
+      turret.add(sight);
+      const sightGlass = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.12), M.glass);
+      sightGlass.position.set(0.32, 0.66, 0.16);
+      turret.add(sightGlass);
+
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 1.15, 6), M.steel);
+      antenna.position.set(-0.52, 1.02, -0.82);
+      antenna.rotation.x = -0.14;
+      turret.add(antenna);
+
+      // Angled Trophy Active Protection Radar Cheek Pods + Glowing Cyan Interceptor Emitters
+      for (const s of [-1, 1]) {
+        const pod = new THREE.Mesh(extrudeProfile([[-0.12, -0.14], [0.14, -0.14], [0.18, 0.14], [-0.10, 0.14]], 0.44, 0.025, 2), M.gunmetal);
+        pod.position.set(s * 0.78, 0.28, 0.18);
+        pod.rotation.y = s * -0.28;
+        turret.add(pod);
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.30), M.cyanGlow);
+        panel.position.set(s * 0.90, 0.29, 0.18);
+        panel.rotation.y = s * -0.28;
+        turret.add(panel);
+      }
+
+      // Sculpted Smoothbore 120mm Cannon (mantlet + thermal sleeve + bore evacuator + muzzle ref)
+      const gunGeo = latheProfile([
+        [0.14, 0.0], [0.11, 0.25], [0.095, 0.92], [0.125, 1.02], [0.125, 1.48], [0.085, 1.56], [0.072, 2.38], [0.092, 2.46], [0.065, 2.48]
+      ], 20);
+      gunGeo.rotateX(Math.PI / 2);
+      const gun = new THREE.Mesh(gunGeo, M.gunmetal);
+      gun.position.set(0, 0.28, 0.86);
+      turret.add(gun);
+
+      // Silky Dual-Layer Translucent Hex-Grid Cyan APS Shield Dome
+      const shieldGroup = new THREE.Group();
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(2.24, 36, 22, 0, Math.PI * 2, 0, Math.PI * 0.56), M.shieldDome);
+      dome.position.y = 0.02; dome.userData.noShadow = true;
+      const hex = new THREE.Mesh(new THREE.SphereGeometry(2.255, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.56), M.shieldHex);
+      hex.position.y = 0.02; hex.userData.noShadow = true;
+      const domeRing = new THREE.Mesh(new THREE.TorusGeometry(2.21, 0.028, 10, 64), M.cyanGlow);
+      domeRing.rotation.x = Math.PI / 2; domeRing.position.y = 0.05; domeRing.userData.noShadow = true;
+      shieldGroup.add(dome, hex, domeRing);
+      root.add(shieldGroup);
+
+      addShadows(root);
+      return {
+        root,
+        update(t, live) {
+          shieldGroup.visible = live;
+          if (live) {
+            turret.rotation.y = Math.sin(t * 0.62) * 0.34;
+            hexShieldTex.offset.x = (t * 0.08) % 1;
+            hexShieldTex.offset.y = (t * 0.04) % 1;
+            const pulse = 1.0 + Math.sin(t * 3.5) * 0.012;
+            shieldGroup.scale.set(pulse, pulse, pulse);
+            M.shieldDome.opacity = 0.17 + Math.sin(t * 4.2) * 0.05;
+          } else {
+            turret.rotation.y *= 0.92;
+          }
+        }
+      };
+    }
+
+    // 5. SKY FORTRESS — Sculpted Aerodynamic Twin-Rotor Heavy Assault Gunship
+    function buildSkyFortress() {
+      const root = new THREE.Group();
+      root.name = 'Sky_Fortress';
+
+      const craft = new THREE.Group();
+      craft.position.y = 1.48;
+      root.add(craft);
+
+      // Sculpted tapered Osprey/gunship side-profile fuselage (beveled!)
+      const fuseGeo = extrudeProfile([
+        [-2.25, 0.10], [-1.05, -0.34], [1.28, -0.36], [2.22, -0.06], [1.85, 0.24], [0.95, 0.44], [-0.95, 0.42], [-2.20, 0.26]
+      ], 0.98, 0.12, 4);
+      fuseGeo.rotateY(Math.PI / 2);
+      craft.add(new THREE.Mesh(fuseGeo, M.airHull));
+
+      // Sleek curved upper dorsal avionics spine
+      const dorsalGeo = extrudeProfile([
+        [-1.35, 0.36], [0.85, 0.36], [0.55, 0.58], [-1.10, 0.54]
+      ], 0.48, 0.07, 3);
+      dorsalGeo.rotateY(Math.PI / 2);
+      craft.add(new THREE.Mesh(dorsalGeo, M.airLight));
+
+      // Armored wrap-around faceted cockpit canopy
+      const canopyGeo = extrudeProfile([
+        [0.86, 0.20], [1.86, 0.04], [1.62, 0.30], [0.98, 0.42]
+      ], 0.72, 0.06, 3);
+      canopyGeo.rotateY(Math.PI / 2);
+      const canopy = new THREE.Mesh(canopyGeo, M.glass);
+      canopy.position.y = 0.05;
+      craft.add(canopy);
+
+      // Swept tapered airfoil wings (top-down profile!)
+      const wingGeo = extrudeProfile([
+        [-2.36, -0.26], [2.36, -0.26], [2.24, 0.28], [0.55, 0.56], [-0.55, 0.56], [-2.24, 0.28]
+      ], 0.14, 0.045, 3);
+      wingGeo.rotateX(Math.PI / 2);
+      const wing = new THREE.Mesh(wingGeo, M.airLight);
+      wing.position.set(0, 0.30, 0.12);
+      craft.add(wing);
+
+      // Crimson assault insignia trim stripe
+      const stripe = new THREE.Mesh(extrudeProfile([[-2.28, -0.08], [2.28, -0.08], [2.24, 0.08], [-2.24, 0.08]], 0.17, 0.02, 2), M.crimson);
+      stripe.rotation.x = Math.PI / 2;
+      stripe.position.set(0, 0.31, -0.06);
+      craft.add(stripe);
+
+      // Swept H-Tail Stabilizer + Canted Twin Rudders
+      const tailGeo = extrudeProfile([[-1.12, -0.22], [1.12, -0.22], [0.92, 0.26], [-0.92, 0.26]], 0.10, 0.03, 2);
+      tailGeo.rotateX(Math.PI / 2);
+      const tail = new THREE.Mesh(tailGeo, M.airHull);
+      tail.position.set(0, 0.22, -2.02);
+      craft.add(tail);
+
+      const rudderGeo = extrudeProfile([[-0.38, -0.18], [0.32, -0.18], [0.10, 0.58], [-0.46, 0.58]], 0.08, 0.025, 2);
+      rudderGeo.rotateY(Math.PI / 2);
+      for (const s of [-1, 1]) {
+        const rud = new THREE.Mesh(rudderGeo, M.crimson);
+        rud.position.set(s * 1.06, 0.34, -2.02);
+        rud.rotation.z = s * -0.14;
+        craft.add(rud);
+
+        // Side weapon sponsons + cylindrical rocket pods
+        const sponson = new THREE.Mesh(extrudeProfile([[-0.56, -0.16], [0.56, -0.16], [0.38, 0.14], [-0.42, 0.14]], 0.42, 0.04, 2), M.airHull);
+        sponson.rotation.y = Math.PI / 2;
+        sponson.position.set(s * 0.72, -0.18, 0.18);
+        craft.add(sponson);
+
+        const pod = new THREE.Mesh(latheProfile([[0.01, -0.48], [0.16, -0.44], [0.18, 0.38], [0.12, 0.46], [0.01, 0.46]], 16), M.gunmetal);
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(s * 1.08, -0.18, 0.36);
+        craft.add(pod);
+      }
+
+      // Contoured Twin Tilt-Rotor Nacelles + Aero Spinners + 4-Blade Swept Rotors
+      const nacelleGeo = latheProfile([
+        [0.01, -0.62], [0.18, -0.58], [0.30, -0.34], [0.34, 0.22], [0.28, 0.58], [0.18, 0.68], [0.01, 0.68]
+      ], 22);
+      const spinnerGeo = latheProfile([[0.01, 0.22], [0.11, 0.14], [0.16, 0.0], [0.01, 0.0]], 18);
+
+      const rotors = [];
+      for (const s of [-1, 1]) {
+        const nac = new THREE.Mesh(nacelleGeo, M.gunmetal);
+        nac.position.set(s * 2.38, 0.34, 0.08);
+        craft.add(nac);
+
+        const rotorHub = new THREE.Group();
+        rotorHub.position.set(s * 2.38, 1.06, 0.08);
+        craft.add(rotorHub);
+
+        rotorHub.add(new THREE.Mesh(spinnerGeo, M.brass));
+
+        for (let b = 0; b < 4; b++) {
+          const blade = new THREE.Mesh(extrudeProfile([[0.08, -0.055], [1.14, -0.032], [1.18, 0.025], [0.08, 0.055]], 0.022, 0.008, 2), M.steel);
+          blade.rotation.x = Math.PI / 2;
+          blade.rotation.z = (b / 4) * Math.PI * 2;
+          rotorHub.add(blade);
+        }
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(1.18, 36), M.rotorDisc);
+        disc.rotation.x = -Math.PI / 2; disc.userData.noShadow = true;
+        rotorHub.add(disc);
+        rotors.push({ hub: rotorHub, dir: s });
+      }
+
+      // Chin Ball Turret + Twin Barrels
+      const chinBall = new THREE.Mesh(new THREE.SphereGeometry(0.20, 18, 14), M.gunmetal);
+      chinBall.position.set(0, -0.36, 1.56);
+      craft.add(chinBall);
+      for (const s of [-0.06, 0.06]) {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.72, 8), M.steel);
+        b.rotation.x = Math.PI / 2;
+        b.position.set(s, -0.38, 1.98);
+        craft.add(b);
+      }
+
+      addShadows(root);
+      return {
+        root,
+        update(t, live) {
+          if (live) {
+            craft.position.y = 1.48 + Math.sin(t * 2.1) * 0.12;
+            craft.rotation.z = Math.sin(t * 1.05) * 0.055;
+            craft.rotation.x = Math.cos(t * 0.9) * 0.03;
+            rotors.forEach(r => { r.hub.rotation.y = t * 18.0 * r.dir; });
+          } else {
+            craft.position.y = 1.48;
+            craft.rotation.set(0, 0, 0);
+          }
+        }
+      };
+    }
+
+    // 6. SIEGE JUGGERNAUT — Quad-Pod Super-Heavy Landship + Sloped Twin-Cannon Citadel
+    function buildJuggernaut() {
+      const root = new THREE.Group();
+      root.name = 'Siege_Juggernaut';
+
+      // Iconic Quad-Tracked Siege Pods (4 beveled armored track sponsons!)
+      const podTrackGeo = extrudeProfile([
+        [-0.68, 0.04], [0.68, 0.04], [0.84, 0.24], [0.76, 0.50], [-0.76, 0.50], [-0.84, 0.24]
+      ], 0.56, 0.04, 3);
+      podTrackGeo.rotateY(Math.PI / 2);
+
+      const podFenderGeo = extrudeProfile([
+        [-0.86, 0.34], [0.86, 0.34], [0.74, 0.62], [-0.74, 0.62]
+      ], 0.66, 0.035, 2);
+      podFenderGeo.rotateY(Math.PI / 2);
+
+      for (const sx of [-1.24, 1.24]) {
+        for (const sz of [-1.05, 1.05]) {
+          const tr = new THREE.Mesh(podTrackGeo, M.tread);
+          tr.position.set(sx, 0.02, sz);
+          root.add(tr);
+          const fn = new THREE.Mesh(podFenderGeo, M.oliveDark);
+          fn.position.set(sx, 0.06, sz);
+          root.add(fn);
+          const accent = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.08, 1.38), M.crimson);
+          accent.position.set(sx, 0.52, sz);
+          root.add(accent);
+        }
+      }
+
+      // Massive Sloped Composite Hull Core
+      const hullGeo = extrudeProfile([
+        [-1.76, 0.30], [1.56, 0.28], [1.96, 0.56], [1.38, 0.94], [-1.52, 0.98], [-1.84, 0.66]
+      ], 1.78, 0.08, 3);
+      hullGeo.rotateY(Math.PI / 2);
+      root.add(new THREE.Mesh(hullGeo, M.oliveDark));
+
+      // Curved Serrated Armored Dozer Plow
+      const plowGeo = extrudeProfile([
+        [0, 0], [0.34, 0.04], [0.22, 0.26], [0.30, 0.52], [0.12, 0.56], [-0.04, 0.22]
+      ], 2.52, 0.03, 2);
+      plowGeo.rotateY(Math.PI / 2);
+      const plow = new THREE.Mesh(plowGeo, M.gunmetal);
+      plow.position.set(0, 0.14, 1.88);
+      root.add(plow);
+
+      // Twin Armored Searchlight Housings + Rear Exhaust Turbines
+      for (const s of [-0.64, 0.64]) {
+        const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.16, 14), M.amberGlow);
+        hl.rotation.x = Math.PI / 2;
+        hl.position.set(s, 0.78, 1.76);
+        root.add(hl);
+
+        const exhaust = new THREE.Mesh(latheProfile([[0.01, 0], [0.20, 0], [0.22, 0.36], [0.16, 0.44], [0.01, 0.44]], 16), M.gunmetal);
+        exhaust.rotation.x = -Math.PI * 0.35;
+        exhaust.position.set(s * 0.92, 0.88, -1.68);
+        root.add(exhaust);
+      }
+
+      // Faceted Heavy Twin-Cannon Citadel Turret
+      const turret = new THREE.Group();
+      turret.position.set(0, 1.02, -0.10);
+      root.add(turret);
+
+      const citadelGeo = extrudeProfile([
+        [-0.58, 1.02], [0.58, 1.02], [0.96, 0.36], [0.90, -0.84], [0.60, -1.20], [-0.60, -1.20], [-0.90, -0.84], [-0.96, 0.36]
+      ], 0.58, 0.08, 3);
+      citadelGeo.rotateX(Math.PI / 2);
+      const citadel = new THREE.Mesh(citadelGeo, M.gunmetal);
+      citadel.position.y = 0.34;
+      turret.add(citadel);
+
+      const crestGeo = extrudeProfile([
+        [-0.36, 0.56], [0.36, 0.56], [0.56, -0.64], [-0.56, -0.64]
+      ], 0.14, 0.04, 2);
+      crestGeo.rotateX(Math.PI / 2);
+      const crest = new THREE.Mesh(crestGeo, M.crimson);
+      crest.position.set(0, 0.68, -0.16);
+      turret.add(crest);
+
+      // Commander armored cupola
+      const cupola = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 0.20, 18), M.oliveDark);
+      cupola.position.set(-0.42, 0.72, -0.34);
+      turret.add(cupola);
+
+      // Twin Sculpted Heavy Siege Cannons with Slotted Muzzle Brakes
+      const cannonGeo = latheProfile([
+        [0.17, 0.0], [0.14, 0.38], [0.115, 1.15], [0.145, 1.24], [0.145, 1.66], [0.10, 1.74], [0.095, 2.34], [0.145, 2.40], [0.145, 2.66], [0.095, 2.68]
+      ], 20);
+      cannonGeo.rotateX(Math.PI / 2);
+
+      const barrels = [];
+      for (const s of [-0.36, 0.36]) {
+        const b = new THREE.Mesh(cannonGeo, M.steel);
+        b.position.set(s, 0.34, 0.86);
+        turret.add(b);
+        barrels.push(b);
+      }
+
+      addShadows(root);
+      return {
+        root,
+        update(t, live) {
+          if (live) {
+            turret.rotation.y = Math.sin(t * 0.45) * 0.28;
+            const rec0 = Math.max(0, Math.sin(t * 2.4)) > 0.9 ? -0.24 : 0;
+            const rec1 = Math.max(0, Math.sin(t * 2.4 + Math.PI)) > 0.9 ? -0.24 : 0;
+            barrels[0].position.z = 0.86 + rec0;
+            barrels[1].position.z = 0.86 + rec1;
+          } else {
+            barrels[0].position.z = 0.86;
+            barrels[1].position.z = 0.86;
+          }
+        }
+      };
+    }
+
+    // 7. COMBINED-ARMS TACTICAL DIORAMA (Multi-unit Showcase Piece for Sketchfab / itch.io!)
+    function buildDiorama() {
+      const root = new THREE.Group();
+      root.name = 'SAWP_Combined_Arms_Diorama';
+
+      // Sleek beveled dark-olive octagonal tactical display plinth
+      const plinth = new THREE.Mesh(latheProfile([
+        [0.01, -0.38], [5.85, -0.38], [5.72, -0.14], [5.48, 0.0], [0.01, 0.0]
+      ], 8), M.concreteDark);
+      plinth.rotation.y = Math.PI / 8;
+      root.add(plinth);
+
+      const trimRing = new THREE.Mesh(new THREE.TorusGeometry(5.52, 0.055, 8, 8), M.brass);
+      trimRing.rotation.x = Math.PI / 2;
+      trimRing.rotation.z = Math.PI / 8;
+      trimRing.position.y = -0.02;
+      root.add(trimRing);
+
+      // Asphalt convoy roadway cutting across the diorama
+      const road = new THREE.Mesh(extrudeProfile([[-5.0, -0.78], [5.0, -0.78], [5.0, 0.78], [-5.0, 0.78]], 0.06, 0.015, 2), M.tread);
+      road.rotation.x = Math.PI / 2;
+      road.rotation.z = -0.22;
+      road.position.set(0.15, 0.02, 1.05);
+      root.add(road);
+
+      // Amber road center dashes
+      for (let i = -3; i <= 3; i++) {
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.02, 0.07), M.amberGlow);
+        const rx = i * 1.25;
+        dash.position.set(0.15 + rx * Math.cos(0.22), 0.06, 1.05 + rx * Math.sin(0.22));
+        dash.rotation.y = -0.22;
+        root.add(dash);
+      }
+
+      // 1. Dragonfire HEL bastion (back-left) firing directly into the APS Tank shield!
+      const df = buildDragonfire();
+      df.root.scale.setScalar(0.84);
+      df.root.position.set(-2.35, 0.0, -1.75);
+      df.root.rotation.y = 0.72;
+      root.add(df.root);
+
+      // 2. HIMARS MLRS bastion (back-right) elevated for salvo launch
+      const hm = buildHimars();
+      hm.root.scale.setScalar(0.84);
+      hm.root.position.set(2.45, 0.0, -1.95);
+      hm.root.rotation.y = -0.58;
+      root.add(hm.root);
+
+      // 3. Trophy APS Tank advancing along roadway with cyan hex shield dome active
+      const aps = buildApsTank();
+      aps.root.scale.setScalar(0.86);
+      aps.root.position.set(0.55, 0.04, 1.25);
+      aps.root.rotation.y = -1.35;
+      root.add(aps.root);
+
+      // 4. Twin-Rotor Sky Fortress sweeping overhead!
+      const sky = buildSkyFortress();
+      sky.root.scale.setScalar(0.76);
+      sky.root.position.set(-0.35, 2.35, -0.35);
+      sky.root.rotation.y = 0.85;
+      sky.root.rotation.z = -0.09;
+      root.add(sky.root);
+
+      addShadows(root);
+      return {
+        root,
+        update(t, live) {
+          df.update(t, live);
+          hm.update(t, live);
+          aps.update(t, live);
+          sky.update(t, live);
+        }
+      };
+    }
+
+    const BUILDERS = {
+      tactical_diorama: buildDiorama,
+      dragonfire_hel: buildDragonfire,
+      himars_mlrs: buildHimars,
+      vulcan_ciws: buildVulcan,
+      trophy_aps_tank: buildApsTank,
+      sky_fortress: buildSkyFortress,
+      siege_juggernaut: buildJuggernaut
+    };
+
+    let currentUnit = null;
+    let currentObj = null;
+    let liveActive = true;
+    let wireMode = false;
+
+    function setWireframe(root, on) {
+      root.traverse(c => {
+        if (c.isMesh && c.material && c.material !== M.shieldDome && c.material !== M.shieldHex && c.material !== M.rotorDisc) {
+          c.material.wireframe = on;
+        }
+      });
+    }
+
+    function selectUnit(id) {
+      const def = UNITS.find(u => u.id === id) || UNITS[0];
+      currentUnit = def;
+      if (currentObj) scene.remove(currentObj.root);
+      currentObj = BUILDERS[def.id]();
+      scene.add(currentObj.root);
+      setWireframe(currentObj.root, wireMode);
+
+      camera.position.set(...def.camera);
+      controls.maxDistance = def.id === 'tactical_diorama' ? 22.0 : 14.0;
+      controls.target.set(0, def.id === 'sky_fortress' ? 1.35 : (def.id === 'tactical_diorama' ? 1.15 : 0.78), 0);
+      controls.update();
+
+      document.querySelectorAll('.unit-btn').forEach(b => b.classList.toggle('selected', b.dataset.id === def.id));
+      document.getElementById('hud-feed').textContent = `INSPECTION DECK // ${def.name.toUpperCase()}`;
+      document.getElementById('spec-class').textContent = def.classification;
+      document.getElementById('spec-title').textContent = def.name;
+      document.getElementById('spec-code').textContent = def.code;
+      document.getElementById('spec-desc').textContent = def.desc;
+      document.getElementById('spec-notes').textContent = def.notes;
+      document.getElementById('stat-grid').innerHTML = def.stats.map(([k, v]) => `
+        <div class="stat-card">
+          <div class="stat-k">${k}</div>
+          <div class="stat-v">${v}</div>
+        </div>`).join('');
+      document.getElementById('export-status').textContent = '';
+    }
+
+    const tList = document.getElementById('turret-list');
+    const eList = document.getElementById('enemy-list');
+    UNITS.forEach(u => {
+      const btn = document.createElement('button');
+      btn.className = 'unit-btn';
+      btn.dataset.id = u.id;
+      btn.innerHTML = `<div class="unit-name">${u.name}</div><div class="unit-meta">${u.short}</div>`;
+      btn.addEventListener('click', () => selectUnit(u.id));
+      (u.group === 'turret' ? tList : eList).appendChild(btn);
+    });
+
+    const btnLive = document.getElementById('btn-live');
+    btnLive.addEventListener('click', () => {
+      liveActive = !liveActive;
+      btnLive.classList.toggle('btn-active', liveActive);
+      btnLive.textContent = liveActive ? 'Systems Active' : 'Systems Idle';
+    });
+
+    const btnSpin = document.getElementById('btn-spin');
+    btnSpin.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      btnSpin.classList.toggle('btn-active', controls.autoRotate);
+    });
+
+    const btnWire = document.getElementById('btn-wire');
+    btnWire.addEventListener('click', () => {
+      wireMode = !wireMode;
+      btnWire.classList.toggle('btn-active', wireMode);
+      if (currentObj) setWireframe(currentObj.root, wireMode);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      if (!currentUnit) return;
+      camera.position.set(...currentUnit.camera);
+      controls.target.set(0, currentUnit.id === 'sky_fortress' ? 1.35 : 0.78, 0);
+      controls.update();
+    });
+
+    document.getElementById('btn-glb').addEventListener('click', () => {
+      if (!currentObj || !currentUnit) return;
+      const status = document.getElementById('export-status');
+      status.textContent = 'Packaging binary glTF (.glb)...';
+      const exporter = new GLTFExporter();
+      exporter.parse(
+        currentObj.root,
+        (result) => {
+          const blob = new Blob([result], { type: 'model/gltf-binary' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `SAWP_${currentUnit.id}.glb`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          status.textContent = `Downloaded SAWP_${currentUnit.id}.glb (${(blob.size / 1024).toFixed(1)} KB)`;
+        },
+        (err) => { status.textContent = `Export failed: ${err}`; },
+        { binary: true }
+      );
+    });
+
+    function resize() {
+      const rect = host.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(rect.width));
+      const h = Math.max(1, Math.floor(rect.height));
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', resize);
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(host);
+    resize();
+
+    const initId = (location.hash || '').replace('#', '');
+    selectUnit(UNITS.some(u => u.id === initId) ? initId : 'dragonfire_hel');
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      if (currentObj) currentObj.update(t, liveActive);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
