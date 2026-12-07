@@ -9,11 +9,15 @@ const HUD_BOTTOM_SAFE: float = 104.0
 const TOUCH_TAP_SLOP: float = 14.0
 const TOUCH_PAD_RADIUS: float = 42.0
 const TOUCH_ENEMY_RADIUS: float = 64.0
+const SHOCKWAVE_SHADER: Shader = preload("res://shaders/shockwave_overlay.gdshader")
+const VIGNETTE_SHADER: Shader = preload("res://shaders/tactical_vignette.gdshader")
 
 var map_data: Dictionary = {}
 var waves: Array[Dictionary] = []
 var difficulty: WaveData.Difficulty = WaveData.Difficulty.NORMAL
 var diff_cfg: Dictionary = {}
+var active_directives: Array[String] = []
+var _banned_turrets: Array[TurretData.TurretType] = []
 
 # Economy & state
 var game_started: bool = false
@@ -25,6 +29,7 @@ var cash: int = 280
 var lives: int = 20
 var max_lives: int = 20
 var total_kills: int = 0
+var damage_by_source: Dictionary = {}
 var _play_time_accum: float = 0.0
 var _callout_cd: float = 18.0
 var _leak_taunt_cd: float = 0.0
@@ -84,7 +89,16 @@ var _decals: DecalLayer
 var _turrets_node: Node2D
 var _enemies_node: Node2D
 var _projectiles_node: Node2D
+var _light_layer: LightLayer
 var _fx: FxManager
+var _shockwave_layer: CanvasLayer
+var _shockwave_rect: ColorRect
+var _shockwave_mat: ShaderMaterial
+var _active_shockwaves: Array[Dictionary] = []
+var _vignette_layer: CanvasLayer
+var _vignette_rect: ColorRect
+var _vignette_mat: ShaderMaterial
+var _high_graphics: bool = true
 var _sfx: SfxManager
 var _voice: VoiceManager
 var _music: MusicManager
@@ -114,6 +128,8 @@ func _ready() -> void:
 		if maxi(win.x, win.y) > 1600:
 			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	_apply_saved_audio_settings()
+	_apply_saved_graphics_settings()
+	_sync_sector_visual_layers()
 	_hud.set_sector_records(_save.get_all_sector_records())
 	_hud.set_medals_data(_save.get_unlocked_medals(), _save.get_stats(), _save.get_all_sector_records())
 	_hud.set_general_avatar(_save.get_general_avatar())
@@ -200,6 +216,8 @@ func _handle_back_action() -> void:
 	if not game_started:
 		if _hud.is_medals_hall_visible():
 			_hud.hide_medals_hall()
+		elif _hud.is_directives_overlay_visible():
+			_hud.hide_directives_overlay()
 		elif _hud.is_about_overlay_visible():
 			_hud.hide_about_overlay()
 		elif _hud.is_audio_overlay_visible():
@@ -271,6 +289,41 @@ func _build_scene_tree() -> void:
 	_fx.airstrike_radius = AIRSTRIKE_RADIUS
 	_sim_world.add_child(_fx)
 
+	_light_layer = LightLayer.new()
+	_light_layer.z_index = 48
+	_sim_world.add_child(_light_layer)
+	_light_layer.setup_references(_active_enemies, _turrets_node, _projectiles_node, _fx)
+	_fx.set_light_layer(_light_layer)
+	_fx.set_shockwave_callback(Callable(self, "spawn_shockwave"))
+	_terrain.set_fx_ref(_fx)
+
+	# Pass 2: Screen-space blast shockwave layer (layer 1, strictly below Vignette & GameHud; visible=false when idle!)
+	_shockwave_layer = CanvasLayer.new()
+	_shockwave_layer.layer = 1
+	add_child(_shockwave_layer)
+	_shockwave_rect = ColorRect.new()
+	_shockwave_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shockwave_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shockwave_rect.visible = false
+	if SHOCKWAVE_SHADER != null:
+		_shockwave_mat = ShaderMaterial.new()
+		_shockwave_mat.shader = SHOCKWAVE_SHADER
+		_shockwave_rect.material = _shockwave_mat
+	_shockwave_layer.add_child(_shockwave_rect)
+
+	# Pass 5: Subtle biome-tinted tactical vignette (layer 2, below GameHud at layer 10; zero screen-texture read!)
+	_vignette_layer = CanvasLayer.new()
+	_vignette_layer.layer = 2
+	add_child(_vignette_layer)
+	_vignette_rect = ColorRect.new()
+	_vignette_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if VIGNETTE_SHADER != null:
+		_vignette_mat = ShaderMaterial.new()
+		_vignette_mat.shader = VIGNETTE_SHADER
+		_vignette_rect.material = _vignette_mat
+	_vignette_layer.add_child(_vignette_rect)
+
 	_sfx = SfxManager.new()
 	add_child(_sfx)
 
@@ -297,6 +350,7 @@ func _connect_hud() -> void:
 	_hud.pause_menu_resumed.connect(_on_pause_menu_resumed)
 	_hud.mute_toggled.connect(_on_mute_toggled)
 	_hud.audio_settings_changed.connect(_on_audio_settings_changed)
+	_hud.graphics_quality_changed.connect(_on_graphics_quality_changed)
 	_hud.avatar_style_changed.connect(_on_avatar_style_changed)
 	_hud.reset_save_requested.connect(_on_reset_save_requested)
 	_hud.restart_requested.connect(_on_restart_requested)
@@ -380,9 +434,15 @@ func _clear_battlefield() -> void:
 	_terrain.occupied_pads.clear()
 	_decals.clear_all()
 	_fx.clear_all()
+	if _light_layer != null:
+		_light_layer.clear_all()
+	_active_shockwaves.clear()
+	if _shockwave_rect != null:
+		_shockwave_rect.visible = false
 	active_spawners.clear()
 	_unclaimed_wave_bonuses.clear()
 	pending_bombs.clear()
+	damage_by_source.clear()
 	selected_turret = null
 	placing_type = null
 	airstrike_aiming = false
@@ -400,6 +460,7 @@ func _load_sector(map_id: String) -> void:
 	map_data = MapData.get_map_by_id(map_id)
 	waves = WaveData.get_waves_for_map(map_id)
 	_terrain.setup(map_data)
+	_sync_sector_visual_layers()
 	_reset_camera()
 
 func _on_sector_selected(map_id: String) -> void:
@@ -421,22 +482,28 @@ func _get_next_sector_id() -> String:
 			return String(all_maps[i + 1]["id"])
 	return ""
 
+func has_directive(id: String) -> bool:
+	return active_directives.has(id)
+
+func _get_airstrike_cooldown() -> float:
+	return AIRSTRIKE_COOLDOWN * 0.80 if has_directive("bus_lane") else AIRSTRIKE_COOLDOWN
+
 func _on_next_sector_requested() -> void:
 	var next_id := _get_next_sector_id()
 	if next_id == "":
 		_on_restart_requested()
 		return
 	_hud.select_sector_external(next_id)
-	_on_start_game(next_id, difficulty)
+	_on_start_game(next_id, difficulty, active_directives, true)
 
 func _is_festive_map() -> bool:
 	return bool(map_data.get("festive_mode", false))
 
 func _on_secret_sector_requested(map_id: String) -> void:
 	_hud.hide_menu()
-	_on_start_game(map_id, _hud.get_selected_difficulty(), false)
+	_on_start_game(map_id, _hud.get_selected_difficulty(), _hud.get_selected_directives(), false)
 
-func _on_start_game(map_id: String, selected_diff: WaveData.Difficulty, allow_seasonal_intercept: bool = true) -> void:
+func _on_start_game(map_id: String, selected_diff: WaveData.Difficulty, directives: Array[String] = [], allow_seasonal_intercept: bool = true) -> void:
 	var target_map_id: String = map_id
 	var intercepted_banner: String = ""
 
@@ -455,9 +522,12 @@ func _on_start_game(map_id: String, selected_diff: WaveData.Difficulty, allow_se
 	_reset_camera()
 	difficulty = selected_diff
 	diff_cfg = WaveData.get_difficulty_config(difficulty)
+	active_directives = directives.duplicate()
+	_banned_turrets = DirectiveData.get_banned_turrets(target_map_id) if has_directive("procurement") else ([] as Array[TurretData.TurretType])
 
-	cash = int(diff_cfg["start_cash"]) + int(map_data.get("cash_bonus", 0))
-	max_lives = int(diff_cfg["start_lives"])
+	var base_start_cash: int = int(diff_cfg["start_cash"]) + int(map_data.get("cash_bonus", 0))
+	cash = DirectiveData.compute_effective_start_cash(base_start_cash, active_directives)
+	max_lives = 1 if has_directive("glass_hq") else int(diff_cfg["start_lives"])
 	lives = max_lives
 	total_kills = 0
 	_callout_cd = randf_range(16.0, 26.0)
@@ -475,6 +545,9 @@ func _on_start_game(map_id: String, selected_diff: WaveData.Difficulty, allow_se
 	Engine.time_scale = 1.0
 	_sim_world.process_mode = Node.PROCESS_MODE_INHERIT
 	_fx.process_mode = Node.PROCESS_MODE_INHERIT
+	if _light_layer != null:
+		_light_layer.process_mode = Node.PROCESS_MODE_INHERIT
+	_update_hq_integrity()
 	_hud.hide_pause_menu()
 	_voice.stop_all()
 	_music.set_paused_duck(false)
@@ -493,7 +566,7 @@ func _on_start_game(map_id: String, selected_diff: WaveData.Difficulty, allow_se
 
 func _on_replay_sector_requested() -> void:
 	_sfx.play("ui_click")
-	_on_start_game(String(map_data["id"]), difficulty, false)
+	_on_start_game(String(map_data["id"]), difficulty, active_directives, false)
 
 func _on_restart_requested() -> void:
 	_flush_play_time()
@@ -507,6 +580,11 @@ func _on_restart_requested() -> void:
 	Engine.time_scale = 1.0
 	_sim_world.process_mode = Node.PROCESS_MODE_INHERIT
 	_fx.process_mode = Node.PROCESS_MODE_INHERIT
+	if _light_layer != null:
+		_light_layer.process_mode = Node.PROCESS_MODE_INHERIT
+	_terrain.set_hq_integrity(1.0)
+	if _light_layer != null:
+		_light_layer.set_hq_integrity(1.0)
 	_voice.stop_all()
 	_music.set_paused_duck(false)
 	_music.set_mode(MusicManager.Mode.MENU)
@@ -531,6 +609,8 @@ func _process(delta: float) -> void:
 		return
 	if game_over or paused:
 		return
+
+	_update_shockwaves(delta)
 
 	# Track real duty time for career medals (flushed every 5s)
 	_play_time_accum += real_delta
@@ -613,6 +693,11 @@ func _update_camera(real_delta: float) -> void:
 	else:
 		_shake_strength = 0.0
 	_camera.position = _camera.position.lerp(_cam_target_pos, cam_lerp) + shake_off
+	if _fx != null:
+		var vp: Vector2 = get_viewport_rect().size
+		var inv_z: float = 1.0 / maxf(0.1, _camera.zoom.x)
+		var vis_sz: Vector2 = vp * inv_z
+		_fx.update_camera_rect(Rect2(_camera.position - vis_sz * 0.5, vis_sz))
 
 func _zoom_camera_at(zoom_factor: float, screen_pos: Vector2) -> void:
 	var vp_center: Vector2 = get_viewport_rect().size * 0.5
@@ -752,13 +837,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _hud.is_medals_hall_visible():
 					_hud.hide_medals_hall()
 					return
+				if _hud.is_directives_overlay_visible():
+					_hud.hide_directives_overlay()
+					return
 				if _hud.is_about_overlay_visible():
 					_hud.hide_about_overlay()
 					return
 				if _hud.is_audio_overlay_visible():
 					_hud.hide_audio_overlay()
 					return
-			if _hud.is_medals_hall_visible() or _hud.is_about_overlay_visible() or _hud.is_audio_overlay_visible():
+			if _hud.is_medals_hall_visible() or _hud.is_directives_overlay_visible() or _hud.is_about_overlay_visible() or _hud.is_audio_overlay_visible():
 				return
 			if kc >= KEY_A and kc <= KEY_Z:
 				var ch: String = char(int(kc))
@@ -1007,6 +1095,9 @@ func _handle_left_click(world_pos: Vector2) -> void:
 	_refresh_hud()
 
 func _try_place_turret(t_type: TurretData.TurretType, pad_idx: int) -> void:
+	if _banned_turrets.has(t_type):
+		_sfx.play("base_hit", -8.0)
+		return
 	var cfg := TurretData.get_config(t_type)
 	var cost: int = int(cfg["base_cost"])
 	if cash < cost:
@@ -1063,6 +1154,9 @@ func _select_turret(t: Turret) -> void:
 
 func _on_turret_card_selected(t_type: TurretData.TurretType) -> void:
 	if not game_started or game_over:
+		return
+	if _banned_turrets.has(t_type):
+		_sfx.play("base_hit", -8.0)
 		return
 	_sfx.play("ui_click")
 	airstrike_aiming = false
@@ -1130,7 +1224,7 @@ func _on_drone_assign_requested() -> void:
 func _trigger_airstrike(target_pos: Vector2) -> void:
 	airstrike_aiming = false
 	_airstrike_preview_active = false
-	airstrike_cd = AIRSTRIKE_COOLDOWN
+	airstrike_cd = _get_airstrike_cooldown()
 
 	var run_dir := Vector2(1.0, -0.25).normalized()
 	_fx.spawn_airstrike_jets(target_pos, run_dir)
@@ -1165,6 +1259,7 @@ func _update_pending_bombs(delta: float) -> void:
 			var rad: float = float(b["radius"])
 			var dmg: float = float(b["damage"])
 			_fx.spawn_explosion(pos, rad * 0.72, true)
+			spawn_shockwave(pos, 15.0, 190.0, 0.42, 0.018)
 			_decals.add_crater(pos, 26.0)
 			_sfx.play("explosion_big", 0.5, 0.14, 0.05)
 			_add_camera_shake(10.5)
@@ -1179,7 +1274,7 @@ func _update_pending_bombs(delta: float) -> void:
 				var dist_sq := pos.distance_squared_to(e.position)
 				if dist_sq <= reach * reach:
 					var falloff := lerpf(1.0, 0.5, clampf(sqrt(dist_sq) / rad, 0.0, 1.0))
-					e.take_damage(dmg * falloff, 0.9, null)
+					e.take_damage(dmg * falloff, 0.9, null, 1.0, "airstrike")
 			pending_bombs.remove_at(i)
 
 func _on_next_wave_requested() -> void:
@@ -1285,15 +1380,17 @@ func _spawn_enemy(e_type: EnemyData.EnemyType, lane_idx: int = 0, wave_idx: int 
 	var wave_scale: float = WaveData.get_wave_hp_scale(eff_wave_idx, waves.size())
 	var sector_hp_scale: float = float(map_data.get("hp_scale", 1.0))
 	var hp_mult: float = float(diff_cfg["hp_mult"]) * wave_scale * sector_hp_scale
-	var spd_mult: float = float(diff_cfg["speed_mult"])
+	var spd_mult: float = float(diff_cfg["speed_mult"]) * (1.20 if has_directive("bus_lane") else 1.0)
 	var rew_mult: float = float(diff_cfg["reward_mult"]) * WaveData.get_wave_reward_scale(eff_wave_idx, waves.size())
+	var dir_cfg: Dictionary = {"subsidy_armor": has_directive("subsidy_armor")}
 
 	var enemy := Enemy.new()
 	enemy.set_meta("wave_index", eff_wave_idx)
-	enemy.setup(e_type, path, hp_mult, spd_mult, rew_mult, _fx, _is_festive_map(), _enemy_sprite_cache)
+	enemy.setup(e_type, path, hp_mult, spd_mult, rew_mult, _fx, _is_festive_map(), _enemy_sprite_cache, dir_cfg, _decals)
 	enemy.died.connect(_on_enemy_died)
 	enemy.reached_base.connect(_on_enemy_reached_base)
 	enemy.spawn_sub_unit.connect(_on_enemy_spawn_sub_unit)
+	enemy.damaged.connect(_on_enemy_damaged)
 	_enemies_node.add_child(enemy)
 	_active_enemies.append(enemy)
 
@@ -1321,18 +1418,24 @@ func _on_enemy_spawn_sub_unit(sub_type: EnemyData.EnemyType, from_pos: Vector2) 
 	var wave_scale: float = WaveData.get_wave_hp_scale(current_wave_index, waves.size())
 	var sector_hp_scale: float = float(map_data.get("hp_scale", 1.0))
 	var hp_mult: float = float(diff_cfg["hp_mult"]) * wave_scale * sector_hp_scale
-	var spd_mult: float = float(diff_cfg["speed_mult"])
+	var spd_mult: float = float(diff_cfg["speed_mult"]) * (1.20 if has_directive("bus_lane") else 1.0)
 	var rew_mult: float = float(diff_cfg["reward_mult"]) * WaveData.get_wave_reward_scale(current_wave_index, waves.size())
+	var dir_cfg: Dictionary = {"subsidy_armor": has_directive("subsidy_armor")}
 
 	var drone_enemy := Enemy.new()
-	drone_enemy.setup(sub_type, sub_path, hp_mult, spd_mult, rew_mult, _fx, _is_festive_map(), _enemy_sprite_cache)
+	drone_enemy.setup(sub_type, sub_path, hp_mult, spd_mult, rew_mult, _fx, _is_festive_map(), _enemy_sprite_cache, dir_cfg)
 	drone_enemy.died.connect(_on_enemy_died)
 	drone_enemy.reached_base.connect(_on_enemy_reached_base)
+	drone_enemy.damaged.connect(_on_enemy_damaged)
 	_enemies_node.add_child(drone_enemy)
 	_active_enemies.append(drone_enemy)
 
 	_fx.spawn_spark_hit(from_pos, Color(1.0, 0.62, 0.20), 5)
 	_sfx.play("uav_launch", -4.5, 0.10, 0.08)
+
+func _on_enemy_damaged(amount: float, source_id: String) -> void:
+	if amount > 0.0 and source_id != "":
+		damage_by_source[source_id] = float(damage_by_source.get(source_id, 0.0)) + amount
 
 func _remove_active_enemy(enemy: Enemy) -> void:
 	var idx := _active_enemies.find(enemy)
@@ -1392,6 +1495,8 @@ func _on_enemy_died(enemy: Enemy, killer_turret: Node) -> void:
 		if is_heavy:
 			_sfx.play("explosion_big", -1.5, 0.12, 0.06)
 			_add_camera_shake(7.5 if is_boss else 4.2)
+			if is_boss:
+				spawn_shockwave(enemy.position, 20.0, 210.0, 0.48, 0.020)
 		else:
 			_sfx.play("explosion_small", -3.0, 0.14, 0.05)
 
@@ -1412,6 +1517,7 @@ func _on_enemy_died(enemy: Enemy, killer_turret: Node) -> void:
 func _on_enemy_reached_base(enemy: Enemy) -> void:
 	_remove_active_enemy(enemy)
 	lives = maxi(0, lives - enemy.lives_cost)
+	_update_hq_integrity()
 	_sfx.play("base_hit", 0.0, 0.04, 0.08)
 	_fx.spawn_explosion(map_data["base_pos"], 38.0, true)
 	_fx.spawn_floating_text(map_data["base_pos"] + Vector2(-20, -35), "-%d HQ" % enemy.lives_cost, Color(0.98, 0.28, 0.24))
@@ -1451,6 +1557,9 @@ func _trigger_end_game(victory: bool) -> void:
 	pause_menu_open = false
 	Engine.time_scale = 1.0
 	_sim_world.process_mode = Node.PROCESS_MODE_DISABLED
+	_active_shockwaves.clear()
+	if _shockwave_rect != null:
+		_shockwave_rect.visible = false
 	_music.set_paused_duck(false)
 	_music.set_mode(MusicManager.Mode.SILENT)
 	placing_type = null
@@ -1466,13 +1575,16 @@ func _trigger_end_game(victory: bool) -> void:
 	var st: Dictionary = _save.get_stats()
 
 	if victory:
-		var eval_res := RankData.evaluate_victory(cash, turrets_val, lives, max_lives, map_data, waves, diff_cfg, INTER_WAVE_TIME)
+		var eval_res := RankData.evaluate_victory(cash, turrets_val, lives, max_lives, map_data, waves, diff_cfg, INTER_WAVE_TIME, active_directives)
 		if lives == max_lives:
 			st["perfect_hq_wins"] = int(st.get("perfect_hq_wins", 0)) + 1
 		if lives <= 3:
 			st["close_call_wins"] = int(st.get("close_call_wins", 0)) + 1
 		if cash >= 1000:
 			st["rich_bank_wins"] = int(st.get("rich_bank_wins", 0)) + 1
+		if active_directives.size() > 0:
+			st["directive_wins"] = int(st.get("directive_wins", 0)) + 1
+			st["max_directives_at_once"] = maxi(int(st.get("max_directives_at_once", 0)), active_directives.size())
 		st["best_rank_ever"] = maxi(int(st.get("best_rank_ever", 0)), int(eval_res.get("rank_num", 0)))
 		var is_new_best: bool = _save.record_sector_victory(String(map_data["id"]), int(difficulty), eval_res)
 		_check_medals()
@@ -1480,16 +1592,18 @@ func _trigger_end_game(victory: bool) -> void:
 		_music.play_victory_stinger()
 		# Launch pompous celebratory fireworks over Command HQ behind the Victory screen!
 		_fx.process_mode = Node.PROCESS_MODE_ALWAYS
+		if _light_layer != null:
+			_light_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 		var fw_count := 12 if (int(eval_res.get("rank_num", 1)) >= 35 or int(difficulty) >= int(WaveData.Difficulty.HARD)) else 7
 		_fx.spawn_victory_fireworks(map_data["base_pos"], fw_count)
-		_hud.show_end_screen(true, String(map_data["name"]), cleared, waves.size(), total_kills, String(diff_cfg["name"]), _get_next_sector_id() != "", eval_res, is_new_best, {})
+		_hud.show_end_screen(true, String(map_data["name"]), cleared, waves.size(), total_kills, String(diff_cfg["name"]), _get_next_sector_id() != "", eval_res, is_new_best, {}, damage_by_source)
 	else:
 		st["defeats"] = int(st.get("defeats", 0)) + 1
 		_save.save()
 		_check_medals()
 		var eval_res := RankData.evaluate_defeat(cleared, waves.size(), cash, turrets_val)
 		_music.play_defeat_stinger()
-		_hud.show_end_screen(false, String(map_data["name"]), cleared, waves.size(), total_kills, String(diff_cfg["name"]), false, eval_res, false, secret_evt)
+		_hud.show_end_screen(false, String(map_data["name"]), cleared, waves.size(), total_kills, String(diff_cfg["name"]), false, eval_res, false, secret_evt, damage_by_source)
 
 func _on_upgrade_selected() -> void:
 	if selected_turret == null or not is_instance_valid(selected_turret):
@@ -1524,6 +1638,9 @@ func _on_cycle_target_mode() -> void:
 
 func _on_sell_selected() -> void:
 	if selected_turret == null or not is_instance_valid(selected_turret):
+		return
+	if has_directive("austerity"):
+		_sfx.play("base_hit", -8.0)
 		return
 	var sold := selected_turret
 	var refund := sold.get_sell_value()
@@ -1629,6 +1746,138 @@ func _on_audio_settings_changed(master_muted: bool, sfx_vol: float, sfx_muted: b
 	_music.set_audio_state(music_vol, music_muted, master_muted)
 	_refresh_hud()
 
+func is_high_graphics() -> bool:
+	var mode: String = _save.get_graphics_quality() if _save != null else "auto"
+	if mode == "high":
+		return true
+	if mode == "balanced":
+		return false
+	return not (OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web"))
+
+func _apply_saved_graphics_settings() -> void:
+	var mode: String = _save.get_graphics_quality()
+	var resolved_high: bool = is_high_graphics()
+	apply_graphics_quality(resolved_high)
+	if _hud != null:
+		_hud.set_graphics_quality(mode, resolved_high)
+
+func _on_graphics_quality_changed(mode: String) -> void:
+	_sfx.play("ui_click")
+	_save.set_graphics_quality(mode)
+	var resolved_high: bool = is_high_graphics()
+	apply_graphics_quality(resolved_high)
+	_hud.set_graphics_quality(mode, resolved_high)
+
+func apply_graphics_quality(is_high: bool) -> void:
+	_high_graphics = is_high
+	if _light_layer != null:
+		_light_layer.set_graphics_quality(is_high)
+	if _fx != null:
+		_fx.set_graphics_quality(is_high)
+	if _decals != null:
+		_decals.set_graphics_quality(is_high)
+	if _terrain != null:
+		_terrain.set_graphics_quality(is_high)
+	if not is_high:
+		_active_shockwaves.clear()
+		if _shockwave_rect != null:
+			_shockwave_rect.visible = false
+	if _vignette_mat != null:
+		_vignette_mat.set_shader_parameter("vignette_strength", 0.22 if is_high else 0.16)
+
+func _sync_sector_visual_layers() -> void:
+	var biome: String = String(map_data.get("biome", "alpine"))
+	if _light_layer != null:
+		_light_layer.set_sector(map_data)
+	if _decals != null:
+		_decals.set_biome(biome)
+	if _fx != null:
+		_fx.set_weather_biome(biome)
+	_apply_biome_vignette(biome)
+
+func _apply_biome_vignette(biome: String) -> void:
+	if _vignette_mat == null:
+		return
+	var tint := Color(0.02, 0.03, 0.02, 1.0)
+	if biome in ["tundra", "europa", "christmas"]:
+		tint = Color(0.03, 0.07, 0.14, 1.0)
+	elif biome in ["desert", "mars", "outback"]:
+		tint = Color(0.14, 0.08, 0.03, 1.0)
+	elif biome == "cyberpunk":
+		tint = Color(0.08, 0.02, 0.14, 1.0)
+	elif biome == "volcanic":
+		tint = Color(0.14, 0.04, 0.02, 1.0)
+	elif biome == "alien":
+		tint = Color(0.09, 0.02, 0.12, 1.0)
+	_vignette_mat.set_shader_parameter("tint_color", tint)
+
+func _update_hq_integrity() -> void:
+	var ratio: float = clampf(float(lives) / float(maxi(1, max_lives)), 0.0, 1.0)
+	if _terrain != null:
+		_terrain.set_hq_integrity(ratio)
+	if _light_layer != null:
+		_light_layer.set_hq_integrity(ratio)
+
+func spawn_shockwave(world_pos: Vector2, start_r: float, end_r: float, duration: float, peak_strength: float) -> void:
+	if not _high_graphics or not game_started or _shockwave_mat == null:
+		return
+	var entry := {
+		"pos": world_pos,
+		"r0": start_r,
+		"r1": end_r,
+		"age": 0.0,
+		"life": maxf(0.08, duration),
+		"strength": peak_strength,
+	}
+	if _active_shockwaves.size() >= 4:
+		_active_shockwaves[0] = entry
+	else:
+		_active_shockwaves.append(entry)
+	_upload_shockwaves()
+
+func _update_shockwaves(delta: float) -> void:
+	if _active_shockwaves.is_empty():
+		if _shockwave_rect != null and _shockwave_rect.visible:
+			_shockwave_rect.visible = false
+		return
+	for i in range(_active_shockwaves.size() - 1, -1, -1):
+		var w := _active_shockwaves[i]
+		w["age"] = float(w["age"]) + delta
+		if float(w["age"]) >= float(w["life"]):
+			_active_shockwaves.remove_at(i)
+	_upload_shockwaves()
+
+func _upload_shockwaves() -> void:
+	if _shockwave_rect == null or _shockwave_mat == null:
+		return
+	if _active_shockwaves.is_empty() or not _high_graphics:
+		_shockwave_rect.visible = false
+		return
+	var vp_size: Vector2 = get_viewport_rect().size
+	if vp_size.x < 1.0 or vp_size.y < 1.0:
+		_shockwave_rect.visible = false
+		return
+	var canvas_xform: Transform2D = get_viewport().get_canvas_transform()
+	var zoom_x: float = maxf(0.1, canvas_xform.x.length())
+	var packed: Array[Vector4] = []
+	for i in range(4):
+		if i < _active_shockwaves.size():
+			var w: Dictionary = _active_shockwaves[i]
+			var u: float = clampf(float(w["age"]) / float(w["life"]), 0.0, 1.0)
+			var eased: float = 1.0 - pow(1.0 - u, 2.0)
+			var world_r: float = lerpf(float(w["r0"]), float(w["r1"]), eased)
+			var r_uv_x: float = (world_r * zoom_x) / vp_size.x
+			var screen_pos: Vector2 = canvas_xform * Vector2(w["pos"])
+			var uv: Vector2 = Vector2(screen_pos.x / vp_size.x, screen_pos.y / vp_size.y)
+			var strength: float = float(w["strength"]) * pow(1.0 - u, 1.35)
+			packed.append(Vector4(uv.x, uv.y, r_uv_x, strength))
+		else:
+			packed.append(Vector4.ZERO)
+	_shockwave_mat.set_shader_parameter("viewport_size", vp_size)
+	_shockwave_mat.set_shader_parameter("wave_count", _active_shockwaves.size())
+	_shockwave_mat.set_shader_parameter("waves", packed)
+	_shockwave_rect.visible = true
+
 func _on_mute_toggled() -> void:
 	var a := _save.get_audio_settings()
 	var next_master: bool = not bool(a["master_muted"])
@@ -1675,15 +1924,15 @@ func _refresh_hud() -> void:
 	if _hud == null:
 		return
 	var wave_display := maxi(0, current_wave_index + 1)
-	_hud.update_top_bar(String(map_data["short_name"]), cash, lives, max_lives, wave_display, waves.size(), diff_cfg, paused, game_speed, _sfx.master_muted)
+	_hud.update_top_bar(String(map_data["short_name"]), cash, lives, max_lives, wave_display, waves.size(), diff_cfg, paused, game_speed, _sfx.master_muted, active_directives.size())
 
 	var all_launched := (current_wave_index >= waves.size() - 1)
 	var can_call := (not all_launched) and (waiting_for_next_wave or active_spawners.is_empty())
 	var early_bonus := _get_early_wave_bonus()
-	_hud.update_dock(cash, placing_type, airstrike_cd, AIRSTRIKE_COOLDOWN, airstrike_aiming, can_call, current_wave_index + 2, early_bonus, all_launched, _airstrike_preview_active)
-	_hud.update_inspector(selected_turret, cash, drone_assign_aiming)
+	_hud.update_dock(cash, placing_type, airstrike_cd, _get_airstrike_cooldown(), airstrike_aiming, can_call, current_wave_index + 2, early_bonus, all_launched, _airstrike_preview_active, _banned_turrets)
+	_hud.update_inspector(selected_turret, cash, drone_assign_aiming, has_directive("austerity"))
 
 	if game_started and not game_over and (current_wave_index + 1) < waves.size():
-		_hud.update_wave_preview(true, current_wave_index + 2, waves.size(), waves[current_wave_index + 1])
+		_hud.update_wave_preview(true, current_wave_index + 2, waves.size(), waves[current_wave_index + 1], has_directive("fog_of_committee"))
 	else:
-		_hud.update_wave_preview(false, 0, waves.size(), {})
+		_hud.update_wave_preview(false, 0, waves.size(), {}, false)

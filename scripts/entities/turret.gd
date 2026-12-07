@@ -7,8 +7,10 @@ var pad_index: int = -1
 var level: int = 0 # 0..3 (displayed as Lv 1..4)
 var total_invested: int = 0
 var kills: int = 0
+var damage_dealt: float = 0.0
 var target_mode: TurretData.TargetMode = TurretData.TargetMode.FIRST
 var selected: bool = false
+var _effective_stats: Dictionary = {}
 
 var turret_angle: float = -PI * 0.5
 var recoil: float = 0.0
@@ -53,7 +55,17 @@ var _bake_part: String = "" # "", "base", or "head"
 var _use_cached_sprite: bool = false
 var _sprite_cache: TurretSpriteCache = null
 var _base_sprite: Sprite2D = null
+var _head_shadow_sprite: Sprite2D = null
 var _head_sprite: Sprite2D = null
+static var _sun_lit_mat: ShaderMaterial = null
+const UNIT_SUN_SHADER: Shader = preload("res://shaders/unit_sun_lit.gdshader")
+const SUN_2D: Vector2 = Vector2(-0.7606388, -0.6487802)
+
+static func get_shared_sun_material() -> ShaderMaterial:
+	if _sun_lit_mat == null and UNIT_SUN_SHADER != null:
+		_sun_lit_mat = ShaderMaterial.new()
+		_sun_lit_mat.shader = UNIT_SUN_SHADER
+	return _sun_lit_mat
 
 func setup_for_sprite_bake(type: TurretData.TurretType, lv: int, part: String) -> void:
 	turret_type = type
@@ -84,6 +96,9 @@ func setup(
 	position = pos
 	level = 0
 	total_invested = int(config["base_cost"])
+	kills = 0
+	damage_dealt = 0.0
+	_rebuild_effective_stats()
 	if turret_type == TurretData.TurretType.DRONE:
 		target_mode = TurretData.TargetMode.STRONGEST
 	_enemies_container = enemies_container
@@ -114,17 +129,67 @@ func setup(
 		_base_sprite.z_index = 0
 		add_child(_base_sprite)
 
+		var head_tex := _sprite_cache.get_head_texture(turret_type, level)
+		_head_shadow_sprite = Sprite2D.new()
+		_head_shadow_sprite.texture = head_tex
+		_head_shadow_sprite.scale = Vector2(sp_sc, sp_sc)
+		_head_shadow_sprite.rotation = turret_angle
+		_head_shadow_sprite.position = Vector2(3.2, 3.8) * _vis_scale
+		_head_shadow_sprite.modulate = Color(0.0, 0.0, 0.0, 0.38)
+		_head_shadow_sprite.z_index = 1
+		add_child(_head_shadow_sprite)
+
 		_head_sprite = Sprite2D.new()
-		_head_sprite.texture = _sprite_cache.get_head_texture(turret_type, level)
+		_head_sprite.texture = head_tex
 		_head_sprite.scale = Vector2(sp_sc, sp_sc)
 		_head_sprite.rotation = turret_angle
-		_head_sprite.z_index = 1
+		_head_sprite.material = get_shared_sun_material()
+		_head_sprite.z_index = 2
 		add_child(_head_sprite)
 	queue_redraw()
 
-func get_stats() -> Dictionary:
+func get_base_stats() -> Dictionary:
 	var levels: Array = config["levels"]
 	return levels[clampi(level, 0, levels.size() - 1)]
+
+func _rebuild_effective_stats() -> void:
+	if not config.has("levels"):
+		_effective_stats = {}
+		return
+	var base: Dictionary = get_base_stats()
+	var eff: Dictionary = base.duplicate()
+	var tier: int = get_veteran_tier()
+	var vet: Dictionary = TurretData.get_veteran_bonuses(tier)
+	var rof_mult: float = float(vet["rof_mult"])
+	var range_mult: float = float(vet["range_mult"])
+
+	eff["range"] = float(base["range"]) * range_mult
+	match turret_type:
+		TurretData.TurretType.LASER:
+			eff["damage"] = float(base["damage"]) * rof_mult
+		TurretData.TurretType.MLRS:
+			eff["fire_rate"] = float(base["fire_rate"]) * rof_mult
+			eff["burn_dps"] = float(base.get("burn_dps", 14.0)) * rof_mult
+		TurretData.TurretType.DRONE:
+			eff["fire_rate"] = float(base["fire_rate"]) * rof_mult
+			eff["drone_speed"] = float(base.get("drone_speed", 240.0)) * (1.0 + 0.05 * float(tier))
+			eff["rearm_time"] = float(base.get("rearm_time", 4.0)) * float(vet["rearm_mult"])
+		TurretData.TurretType.CRYO:
+			eff["fire_rate"] = float(base["fire_rate"]) * rof_mult
+			eff["slow_dur"] = float(base["slow_dur"]) + float(vet["cryo_dur_bonus"])
+		_:
+			eff["fire_rate"] = float(base["fire_rate"]) * rof_mult
+
+	_effective_stats = eff
+
+func get_stats() -> Dictionary:
+	if _effective_stats.is_empty() and config.has("levels"):
+		_rebuild_effective_stats()
+	return _effective_stats
+
+func add_damage_dealt(amount: float) -> void:
+	if amount > 0.0:
+		damage_dealt += amount
 
 func get_range() -> float:
 	return float(get_stats()["range"])
@@ -154,11 +219,15 @@ func apply_upgrade() -> void:
 	var cost := get_upgrade_cost()
 	level += 1
 	total_invested += cost
+	_rebuild_effective_stats()
 	if _use_cached_sprite and _sprite_cache != null:
 		if _base_sprite != null:
 			_base_sprite.texture = _sprite_cache.get_base_texture(turret_type, level)
+		var new_head_tex := _sprite_cache.get_head_texture(turret_type, level)
+		if _head_shadow_sprite != null:
+			_head_shadow_sprite.texture = new_head_tex
 		if _head_sprite != null:
-			_head_sprite.texture = _sprite_cache.get_head_texture(turret_type, level)
+			_head_sprite.texture = new_head_tex
 	if _fx != null:
 		_fx.spawn_spark_hit(position, config["accent"], 10)
 	queue_redraw()
@@ -180,24 +249,36 @@ func get_veteran_tier() -> int:
 	return 0
 
 func get_veteran_title() -> String:
-	match get_veteran_tier():
-		1:
-			return "DECORATED"
-		2:
-			return "TENURED"
-		3:
-			return "EMERITUS"
-	return ""
+	return String(TurretData.get_veteran_bonuses(get_veteran_tier())["title"])
+
+func get_veteran_summary() -> String:
+	var tier := get_veteran_tier()
+	if tier <= 0:
+		return ""
+	var vet := TurretData.get_veteran_bonuses(tier)
+	var rof_pct: int = int(round((float(vet["rof_mult"]) - 1.0) * 100.0))
+	var rng_pct: int = int(round((float(vet["range_mult"]) - 1.0) * 100.0))
+	match turret_type:
+		TurretData.TurretType.LASER:
+			return "+%d%% DPS • +%d%% RNG" % [rof_pct, rng_pct]
+		TurretData.TurretType.DRONE:
+			var rearm_pct: int = int(round((1.0 - float(vet["rearm_mult"])) * 100.0))
+			return "+%d%% ROF • -%d%% REARM" % [rof_pct, rearm_pct]
+		_:
+			return String(vet["summary"])
 
 func register_kill() -> bool:
 	var prev_tier := get_veteran_tier()
 	kills += 1
 	var new_tier := get_veteran_tier()
 	if new_tier > prev_tier:
+		_rebuild_effective_stats()
+		if turret_type == TurretData.TurretType.DRONE and active_drone != null and is_instance_valid(active_drone):
+			active_drone.update_combat_stats(float(_effective_stats["fire_rate"]), float(_effective_stats["drone_speed"]))
 		queue_redraw()
 		if _fx != null:
 			_fx.spawn_spark_hit(position, Color(1.0, 0.84, 0.24), 10)
-			_fx.spawn_floating_text(position + Vector2(0, -28), "PROMOTED: %s!" % get_veteran_title(), Color(1.0, 0.88, 0.30), 2.1, true)
+			_fx.spawn_floating_text(position + Vector2(0, -28), "PROMOTED: %s! (%s)" % [get_veteran_title(), get_veteran_summary()], Color(1.0, 0.88, 0.30), 2.3, true)
 		return true
 	return false
 
@@ -261,11 +342,12 @@ func _process(delta: float) -> void:
 					_fire_at(target, aim_pos)
 
 	if _use_cached_sprite and _head_sprite != null:
+		var rec_off: Vector2 = -Vector2.from_angle(turret_angle) * (recoil * _vis_scale) if recoil > 0.01 else Vector2.ZERO
 		_head_sprite.rotation = turret_angle
-		if recoil > 0.01:
-			_head_sprite.position = -Vector2.from_angle(turret_angle) * (recoil * _vis_scale)
-		elif _head_sprite.position != Vector2.ZERO:
-			_head_sprite.position = Vector2.ZERO
+		_head_sprite.position = rec_off
+		if _head_shadow_sprite != null:
+			_head_shadow_sprite.rotation = turret_angle
+			_head_shadow_sprite.position = Vector2(3.2, 3.8) * _vis_scale + rec_off
 		return
 
 	var ang_thresh: float = 0.045 if _is_mobile_perf else 0.006
@@ -331,7 +413,7 @@ func _process_laser(delta: float) -> void:
 		if _sfx != null:
 			_sfx.play("laser", -7.5 + ramp_u * 2.5, 0.05, 0.14)
 
-		target.take_damage(dps * delta, float(stats["armor_pierce"]), self, shield_bonus)
+		target.take_damage(dps * delta, float(stats["armor_pierce"]), self, shield_bonus, "laser")
 		if not target.alive:
 			_laser_target = null
 			_laser_ramp_t = 0.0
@@ -387,6 +469,7 @@ func _fire_mlrs_rocket() -> void:
 	var proj := Projectile.new()
 	proj.setup({
 		"turret_type": turret_type,
+		"level": level,
 		"source_turret": self,
 		"target_enemy": null,
 		"start_pos": muzzle_pos,
@@ -562,6 +645,7 @@ func _fire_at(target: Enemy, aim_pos: Vector2) -> void:
 	var proj := Projectile.new()
 	proj.setup({
 		"turret_type": turret_type,
+		"level": level,
 		"source_turret": self,
 		"target_enemy": target,
 		"start_pos": muzzle_pos,
@@ -604,7 +688,12 @@ func _fire_at(target: Enemy, aim_pos: Vector2) -> void:
 	if _sfx != null:
 		match turret_type:
 			TurretData.TurretType.VULCAN:
-				_sfx.play("vulcan", -5.0, 0.10, 0.055)
+				if level >= 2:
+					var bp: float = 1.02 if level == 2 else 0.96
+					_sfx.play("vulcan_heavy", -9.4 + randf_range(-0.5, 0.5), 0.025, 0.105, bp)
+				else:
+					var bp: float = 1.03 if level == 0 else 0.97
+					_sfx.play("vulcan", -10.2 + randf_range(-0.5, 0.5), 0.025, 0.095, bp)
 			TurretData.TurretType.CANNON:
 				_sfx.play("cannon", -1.5, 0.08, 0.08)
 			TurretData.TurretType.MISSILE:
@@ -694,6 +783,11 @@ func _draw() -> void:
 
 	# Rotating upper weapon assembly (skipped when baking base-only texture!)
 	if _bake_part != "base":
+		if _bake_part == "" and turret_type != TurretData.TurretType.DRONE:
+			var sh_off := Vector2(3.2, 3.8)
+			draw_circle(sh_off, 11.4, Color(0.0, 0.0, 0.0, 0.36))
+			var b_dir := Vector2.from_angle(turret_angle)
+			draw_line(sh_off, sh_off + b_dir * 19.0, Color(0.0, 0.0, 0.0, 0.26), 6.2, true)
 		match turret_type:
 			TurretData.TurretType.VULCAN:
 				_draw_vulcan(accent)
@@ -752,6 +846,26 @@ func _draw_bevel(pts: Array[Vector2], fill: Color, outline: Color = Color(0.10, 
 	var closed := PackedVector2Array(poly)
 	closed.append(poly[0])
 	draw_polyline(closed, outline, 1.15, true)
+	if _bake_part == "" and poly.size() >= 3:
+		var c := Vector2.ZERO
+		for p in poly:
+			c += p
+		c /= float(poly.size())
+		var n_pts := poly.size()
+		for i in range(n_pts):
+			var a: Vector2 = poly[i]
+			var b: Vector2 = poly[(i + 1) % n_pts]
+			var edge := b - a
+			if edge.length_squared() < 4.0:
+				continue
+			var n := Vector2(edge.y, -edge.x).normalized()
+			if n.dot((a + b) * 0.5 - c) < 0.0:
+				n = -n
+			var ndotl: float = n.dot(SUN_2D)
+			if ndotl > 0.28:
+				var hi: Color = fill.lightened(0.32)
+				hi.a = clampf(ndotl * 0.78, 0.0, 0.78)
+				draw_line(a, b, hi, 1.2, true)
 
 func _draw_vulcan(accent: Color) -> void:
 	var rx: float = -recoil

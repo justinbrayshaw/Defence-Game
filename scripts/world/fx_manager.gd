@@ -9,12 +9,100 @@ const MAX_RINGS_MOBILE: int = 24
 var _max_particles: int = MAX_PARTICLES
 var _max_rings: int = MAX_RINGS
 var _is_mobile_perf: bool = false
+var _high_graphics: bool = true
+var _light_layer: LightLayer = null
+var _on_shockwave: Callable
+
+# Pass 5 camera-wrapped biome weather ring buffer
+var _weather_biome: String = ""
+var _weather_items: Array[Dictionary] = []
+var _weather_splashes: Array[Dictionary] = []
+var _cam_rect: Rect2 = Rect2(0.0, 0.0, 1600.0, 960.0)
 
 func _ready() -> void:
 	_is_mobile_perf = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web")
-	if _is_mobile_perf:
-		_max_particles = MAX_PARTICLES_MOBILE
-		_max_rings = MAX_RINGS_MOBILE
+	set_graphics_quality(not _is_mobile_perf)
+
+func set_light_layer(ll: LightLayer) -> void:
+	_light_layer = ll
+
+func set_shockwave_callback(cb: Callable) -> void:
+	_on_shockwave = cb
+
+func set_graphics_quality(is_high: bool) -> void:
+	_high_graphics = is_high
+	_max_particles = MAX_PARTICLES if _high_graphics else MAX_PARTICLES_MOBILE
+	_max_rings = MAX_RINGS if _high_graphics else MAX_RINGS_MOBILE
+	if _weather_biome != "":
+		_rebuild_weather_pool()
+
+func spawn_shockwave(pos: Vector2, start_r: float, end_r: float, duration: float, strength: float) -> void:
+	if _on_shockwave.is_valid():
+		_on_shockwave.call(pos, start_r, end_r, duration, strength)
+
+func get_active_beams() -> Array[Dictionary]:
+	return _beams
+
+func get_active_jets() -> Array[Dictionary]:
+	return _jets
+
+func has_active_beams_or_jets() -> bool:
+	return (not _beams.is_empty()) or (not _jets.is_empty())
+
+func set_weather_biome(biome: String) -> void:
+	var supported: bool = biome in ["cyberpunk", "town", "desert", "outback", "volcanic", "alien", "forest"]
+	_weather_biome = biome if supported else ""
+	_weather_splashes.clear()
+	_rebuild_weather_pool()
+
+func update_camera_rect(cam_rect: Rect2) -> void:
+	if cam_rect.size.x > 10.0 and cam_rect.size.y > 10.0:
+		_cam_rect = cam_rect
+
+func _rebuild_weather_pool() -> void:
+	_weather_items.clear()
+	if _weather_biome == "":
+		return
+	var count: int = 48 if _high_graphics else 20
+	for _i in range(count):
+		var px: float = randf_range(_cam_rect.position.x, _cam_rect.end.x)
+		var py: float = randf_range(_cam_rect.position.y, _cam_rect.end.y)
+		var vx: float = 0.0
+		var vy: float = 0.0
+		var sz: float = 12.0
+		var alpha: float = 0.25
+		match _weather_biome:
+			"cyberpunk", "town":
+				var spd := randf_range(520.0, 740.0)
+				vx = cos(1.32) * spd
+				vy = sin(1.32) * spd
+				sz = randf_range(12.0, 22.0)
+				alpha = randf_range(0.16, 0.30) if _weather_biome == "town" else randf_range(0.20, 0.36)
+			"desert", "outback":
+				vx = randf_range(175.0, 310.0)
+				vy = randf_range(16.0, 44.0)
+				sz = randf_range(20.0, 44.0)
+				alpha = randf_range(0.10, 0.22)
+			"volcanic":
+				vx = randf_range(-24.0, 32.0)
+				vy = randf_range(-62.0, -26.0)
+				sz = randf_range(1.6, 3.2)
+				alpha = randf_range(0.45, 0.85)
+			"alien", "forest":
+				vx = randf_range(-16.0, 22.0)
+				vy = randf_range(-24.0, -8.0)
+				sz = randf_range(1.5, 3.0)
+				alpha = randf_range(0.32, 0.68)
+		_weather_items.append({
+			"x": px,
+			"y": py,
+			"vx": vx,
+			"vy": vy,
+			"sz": sz,
+			"alpha": alpha,
+			"phase": randf_range(0.0, TAU),
+			"alt": randf() < 0.45,
+		})
 
 func get_particle_count() -> int:
 	return _particles.size()
@@ -49,6 +137,7 @@ func clear_all() -> void:
 	_jets.clear()
 	_beams.clear()
 	_pending_fireworks.clear()
+	_weather_splashes.clear()
 	airstrike_aiming = false
 	drone_assign_aiming = false
 	queue_redraw()
@@ -74,6 +163,9 @@ func spawn_shield_break(pos: Vector2, radius: float = 28.0) -> void:
 		"life": 0.30,
 	})
 	spawn_spark_hit(pos, Color(0.45, 0.94, 1.0), 12)
+	if _light_layer != null:
+		_light_layer.add_cryo_flash(pos, maxf(46.0, radius * 1.8))
+	spawn_shockwave(pos, 14.0, 85.0, 0.26, 0.009)
 
 func spawn_muzzle_flash(pos: Vector2, angle: float, size: float = 12.0, color: Color = Color(1.0, 0.88, 0.45)) -> void:
 	_flashes.append({
@@ -84,6 +176,8 @@ func spawn_muzzle_flash(pos: Vector2, angle: float, size: float = 12.0, color: C
 		"age": 0.0,
 		"life": 0.075,
 	})
+	if _light_layer != null:
+		_light_layer.add_flash(pos, size * 4.2, Color(color.r, color.g, color.b, 0.38), 0.08)
 
 func spawn_shell_casing(pos: Vector2, eject_angle: float) -> void:
 	if _particles.size() >= _max_particles:
@@ -176,6 +270,8 @@ func spawn_spark_hit(pos: Vector2, color: Color = Color(1.0, 0.82, 0.35), count:
 		})
 
 func spawn_explosion(pos: Vector2, radius: float = 42.0, intense: bool = false) -> void:
+	if _light_layer != null:
+		_light_layer.add_explosion_flash(pos, radius)
 	# Bright initial shockwave ring
 	if _rings.size() < _max_rings:
 		_rings.append({
@@ -278,7 +374,34 @@ func spawn_explosion(pos: Vector2, radius: float = 42.0, intense: bool = false) 
 			"shape": "spark",
 		})
 
+	# Spinning dark-metal tumbling debris shards on heavy kills & artillery impacts
+	if intense:
+		var debris_count: int = randi_range(3, 5) if _high_graphics else 3
+		for _i in range(debris_count):
+			if _particles.size() >= _max_particles:
+				return
+			var ang := randf_range(0.0, TAU)
+			var spd := randf_range(radius * 1.3, radius * 3.4)
+			var shade := randf_range(0.14, 0.28)
+			_particles.append({
+				"pos": pos + Vector2.from_angle(ang) * randf_range(0.0, radius * 0.25),
+				"vel": Vector2.from_angle(ang) * spd,
+				"drag": 2.9,
+				"size": randf_range(3.2, 5.4),
+				"end_size": randf_range(2.2, 3.6),
+				"color": Color(shade, shade * 0.98, shade * 0.94, 0.95),
+				"end_color": Color(shade * 0.7, shade * 0.7, shade * 0.7, 0.0),
+				"age": 0.0,
+				"life": randf_range(0.45, 0.85),
+				"shape": "debris",
+				"rot": randf_range(0.0, TAU),
+				"rot_spd": randf_range(-14.0, 14.0),
+				"smoke_cd": 0.10,
+			})
+
 func spawn_cryo_burst(pos: Vector2, radius: float = 65.0) -> void:
+	if _light_layer != null:
+		_light_layer.add_cryo_flash(pos, radius)
 	_rings.append({
 		"pos": pos,
 		"start_r": 10.0,
@@ -370,6 +493,8 @@ func spawn_victory_fireworks(center_pos: Vector2, burst_count: int = 8) -> void:
 		})
 
 func _trigger_firework_burst(pos: Vector2, col: Color, radius: float) -> void:
+	if _light_layer != null:
+		_light_layer.add_flash(pos, radius * 2.2, Color(col.r, col.g, col.b, 0.52), 0.36, radius * 2.8)
 	_rings.append({
 		"pos": pos,
 		"start_r": 6.0,
@@ -440,7 +565,7 @@ func _process(delta: float) -> void:
 			_trigger_firework_burst(fw["pos"], fw["color"], float(fw["radius"]))
 			_pending_fireworks.remove_at(i)
 
-	var active := airstrike_aiming or drone_assign_aiming or had_beams or not _beams.is_empty() or not _particles.is_empty() or not _rings.is_empty() or not _flashes.is_empty() or not _texts.is_empty() or not _jets.is_empty() or not _pending_fireworks.is_empty()
+	var active := airstrike_aiming or drone_assign_aiming or had_beams or not _beams.is_empty() or not _particles.is_empty() or not _rings.is_empty() or not _flashes.is_empty() or not _texts.is_empty() or not _jets.is_empty() or not _pending_fireworks.is_empty() or not _weather_items.is_empty() or not _weather_splashes.is_empty()
 
 	if _particles.size() > _max_particles:
 		_particles = _particles.slice(_particles.size() - _max_particles)
@@ -465,6 +590,13 @@ func _process(delta: float) -> void:
 		p["pos"] = Vector2(p["pos"]) + vel * delta
 		if p.has("rot"):
 			p["rot"] = float(p["rot"]) + float(p["rot_spd"]) * delta
+		if _high_graphics and String(p["shape"]) == "debris" and p.has("smoke_cd"):
+			var scd: float = float(p["smoke_cd"]) - delta
+			if scd <= 0.0:
+				p["smoke_cd"] = 0.14
+				spawn_smoke(Vector2(p["pos"]), 2.8, 0.34, 0.22)
+			else:
+				p["smoke_cd"] = scd
 		p_i -= 1
 
 	var r_i: int = _rings.size() - 1
@@ -513,6 +645,41 @@ func _process(delta: float) -> void:
 			spawn_smoke(jp - jdir * 26.0 + perp * 16.0, 3.2, 0.42, 0.72)
 			spawn_smoke(jp - jdir * 26.0 - perp * 16.0, 3.2, 0.42, 0.72)
 
+	# Camera-wrapped live biome weather
+	if not _weather_items.is_empty():
+		var rx: float = _cam_rect.position.x
+		var ry: float = _cam_rect.position.y
+		var rw: float = maxf(64.0, _cam_rect.size.x)
+		var rh: float = maxf(64.0, _cam_rect.size.y)
+		var is_rain: bool = (_weather_biome == "cyberpunk" or _weather_biome == "town")
+		var is_volc: bool = (_weather_biome == "volcanic")
+		for wi in _weather_items:
+			var nx: float = float(wi["x"]) + float(wi["vx"]) * delta
+			var ny: float = float(wi["y"]) + float(wi["vy"]) * delta
+			var wrapped: bool = (ny >= ry + rh)
+			wi["x"] = rx + fposmod(nx - rx, rw)
+			wi["y"] = ry + fposmod(ny - ry, rh)
+			if is_rain and _high_graphics and wrapped and _weather_splashes.size() < 16 and randf() < 0.35:
+				_weather_splashes.append({
+					"pos": Vector2(randf_range(rx, rx + rw), randf_range(ry, ry + rh)),
+					"age": 0.0,
+					"life": 0.22,
+					"max_r": randf_range(4.0, 7.5),
+				})
+			elif is_volc and _high_graphics and _light_layer != null and bool(wi["alt"]):
+				_light_layer.add_frame_radial(Vector2(float(wi["x"]), float(wi["y"])), 14.0, Color(1.0, 0.42, 0.08, 0.12))
+
+	var sp_i: int = _weather_splashes.size() - 1
+	while sp_i >= 0:
+		var sp := _weather_splashes[sp_i]
+		sp["age"] = float(sp["age"]) + delta
+		if float(sp["age"]) >= float(sp["life"]):
+			var last_sp: int = _weather_splashes.size() - 1
+			if sp_i != last_sp:
+				_weather_splashes[sp_i] = _weather_splashes[last_sp]
+			_weather_splashes.pop_back()
+		sp_i -= 1
+
 	if active:
 		queue_redraw()
 
@@ -535,6 +702,16 @@ func _draw() -> void:
 		elif shape == "casing":
 			var d := Vector2.from_angle(float(p["rot"])) * sz
 			draw_line(pos - d, pos + d, col, 1.8, use_aa)
+		elif shape == "debris":
+			var rot_a: float = float(p["rot"])
+			var fwd := Vector2.from_angle(rot_a)
+			var perp := Vector2(-fwd.y, fwd.x)
+			var tri := PackedVector2Array([
+				pos + fwd * sz,
+				pos - fwd * (sz * 0.7) + perp * (sz * 0.58),
+				pos - fwd * (sz * 0.5) - perp * (sz * 0.46),
+			])
+			draw_colored_polygon(tri, col)
 
 	# 2. Shockwave rings
 	var ring_segs: int = 18 if _is_mobile_perf else 36
@@ -617,6 +794,59 @@ func _draw() -> void:
 	# 7. Hunter Drone Manual Target Assign Reticle
 	if drone_assign_aiming:
 		_draw_drone_assign_reticle()
+
+	# 8. Camera-wrapped Per-Biome Live Weather
+	if not _weather_items.is_empty():
+		_draw_weather(use_aa)
+
+func _draw_weather(use_aa: bool) -> void:
+	match _weather_biome:
+		"cyberpunk", "town":
+			var dir := Vector2(cos(1.32), sin(1.32))
+			for wi in _weather_items:
+				var p := Vector2(float(wi["x"]), float(wi["y"]))
+				var sz: float = float(wi["sz"])
+				var a: float = float(wi["alpha"])
+				var col: Color
+				if _weather_biome == "cyberpunk":
+					col = Color(0.45, 0.90, 1.0, a) if bool(wi["alt"]) else Color(1.0, 0.45, 0.88, a * 0.85)
+				else:
+					col = Color(0.76, 0.84, 0.90, a)
+				draw_line(p - dir * sz, p, col, 1.15, use_aa)
+			for sp in _weather_splashes:
+				var u: float = clampf(float(sp["age"]) / float(sp["life"]), 0.0, 1.0)
+				var r: float = lerpf(1.2, float(sp["max_r"]), u)
+				var sc := Color(0.62, 0.88, 0.98, (1.0 - u) * 0.34) if _weather_biome == "cyberpunk" else Color(0.78, 0.84, 0.88, (1.0 - u) * 0.28)
+				draw_arc(Vector2(sp["pos"]), r, 0.0, TAU, 10, sc, 1.0, use_aa)
+		"desert", "outback":
+			for wi in _weather_items:
+				var p := Vector2(float(wi["x"]), float(wi["y"]))
+				var sz: float = float(wi["sz"])
+				var a: float = float(wi["alpha"])
+				var col := Color(0.86, 0.56, 0.32, a) if _weather_biome == "outback" else Color(0.92, 0.78, 0.50, a)
+				draw_line(p - Vector2(sz, sz * 0.14), p, col, 1.8, use_aa)
+		"volcanic":
+			for wi in _weather_items:
+				var p := Vector2(float(wi["x"]), float(wi["y"]))
+				var sz: float = float(wi["sz"])
+				var tw: float = 0.55 + 0.45 * sin(_time * 6.5 + float(wi["phase"]))
+				if bool(wi["alt"]):
+					draw_circle(p, sz * 1.8, Color(1.0, 0.38, 0.08, 0.20 * tw))
+					draw_circle(p, sz * 0.85, Color(1.0, 0.82, 0.28, 0.88 * tw))
+				else:
+					draw_circle(p, sz * 0.9, Color(0.18, 0.15, 0.15, 0.42))
+		"alien", "forest":
+			for wi in _weather_items:
+				var p := Vector2(float(wi["x"]), float(wi["y"]))
+				var sz: float = float(wi["sz"])
+				var tw: float = 0.40 + 0.60 * sin(_time * 3.8 + float(wi["phase"]))
+				var col: Color
+				if _weather_biome == "alien":
+					col = Color(0.24, 0.96, 1.0) if bool(wi["alt"]) else Color(0.94, 0.34, 0.96)
+				else:
+					col = Color(0.96, 0.92, 0.44) if bool(wi["alt"]) else Color(0.72, 0.94, 0.42)
+				draw_circle(p, sz * 2.2, Color(col.r, col.g, col.b, 0.18 * tw))
+				draw_circle(p, sz * 0.85, Color(col.r, col.g, col.b, float(wi["alpha"]) * tw))
 
 func _draw_strike_jet(pos: Vector2, dir: Vector2) -> void:
 	var perp := Vector2(-dir.y, dir.x)

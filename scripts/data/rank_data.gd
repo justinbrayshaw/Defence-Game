@@ -71,8 +71,15 @@ const DEFEAT_RANKS: Array[String] = [
 	"Snatched Catastrophic Defeat From the Jaws of Paperwork",
 ]
 
-static func compute_max_possible_cash(map_data: Dictionary, waves: Array[Dictionary], diff_cfg: Dictionary, inter_wave_time: float) -> int:
-	var total: int = int(diff_cfg["start_cash"]) + int(map_data.get("cash_bonus", 0))
+static func compute_max_possible_cash(
+	map_data: Dictionary,
+	waves: Array[Dictionary],
+	diff_cfg: Dictionary,
+	inter_wave_time: float,
+	active_directives: Array[String] = []
+) -> int:
+	var base_start: int = int(diff_cfg["start_cash"]) + int(map_data.get("cash_bonus", 0))
+	var total: int = DirectiveData.compute_effective_start_cash(base_start, active_directives)
 	var base_rew_mult: float = float(diff_cfg["reward_mult"])
 	var total_waves: int = waves.size()
 
@@ -114,9 +121,10 @@ static func evaluate_victory(
 	map_data: Dictionary,
 	waves: Array[Dictionary],
 	diff_cfg: Dictionary,
-	inter_wave_time: float
+	inter_wave_time: float,
+	active_directives: Array[String] = []
 ) -> Dictionary:
-	var max_cash: int = compute_max_possible_cash(map_data, waves, diff_cfg, inter_wave_time)
+	var max_cash: int = compute_max_possible_cash(map_data, waves, diff_cfg, inter_wave_time, active_directives)
 	var net_worth: int = cash + turrets_sell_value
 	var net_worth_ratio: float = clampf(float(net_worth) / float(max_cash), 0.0, 1.0)
 	var lives_ratio: float = clampf(float(lives) / float(maxi(1, max_lives)), 0.0, 1.0)
@@ -124,8 +132,18 @@ static func evaluate_victory(
 	# Net Worth is invariant to panic-selling turrets right before the last enemy dies.
 	# At 100% lives and 100% max_cash (literally zero turret depreciation + every wave called instantly),
 	# efficiency reaches 100.0% (Rank 50 — nigh impossible).
-	var efficiency: float = clampf(net_worth_ratio * (0.25 + 0.75 * lives_ratio), 0.0, 1.0)
-	var pct: float = efficiency * 100.0
+	var base_efficiency: float = clampf(net_worth_ratio * (0.25 + 0.75 * lives_ratio), 0.0, 1.0)
+	var bonus_sum: float = DirectiveData.compute_bonus_sum(active_directives)
+
+	# Asymptotic directive uplift: closes a portion of remaining gap to 98.8% based on directive difficulty,
+	# while still requiring near-perfect Net Worth + 100% HQ Integrity to cross >= 99.0% (Rank 50)!
+	var boosted_eff: float = base_efficiency
+	if bonus_sum > 0.0:
+		var ceiling: float = 0.988 if base_efficiency < 0.988 else 1.0
+		var gap_fill: float = clampf(bonus_sum * 0.55, 0.0, 0.65)
+		boosted_eff = lerpf(base_efficiency, ceiling, gap_fill * clampf(base_efficiency / 0.55, 0.0, 1.0))
+
+	var pct: float = boosted_eff * 100.0
 
 	var rank_idx: int
 	if pct >= 99.0:
@@ -146,6 +164,9 @@ static func evaluate_victory(
 		"lives": lives,
 		"max_lives": max_lives,
 		"efficiency_pct": pct,
+		"base_efficiency_pct": base_efficiency * 100.0,
+		"directives_count": active_directives.size(),
+		"directives_bonus_pct": int(round(bonus_sum * 100.0)),
 		"rank_num": rank_num,
 		"rank_total": VICTORY_RANKS.size(),
 		"rank_title": VICTORY_RANKS[rank_idx],

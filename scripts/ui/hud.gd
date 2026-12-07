@@ -1,7 +1,7 @@
 class_name GameHud
 extends CanvasLayer
 
-signal start_game_requested(map_id: String, difficulty: WaveData.Difficulty)
+signal start_game_requested(map_id: String, difficulty: WaveData.Difficulty, directives: Array[String])
 signal sector_selected(map_id: String)
 signal next_sector_requested()
 signal secret_sector_requested(map_id: String)
@@ -14,6 +14,7 @@ signal pause_menu_requested()
 signal pause_menu_resumed()
 signal mute_toggled()
 signal audio_settings_changed(master_muted: bool, sfx_volume: float, sfx_muted: bool, music_volume: float, music_muted: bool)
+signal graphics_quality_changed(mode: String)
 signal avatar_style_changed(style: String)
 signal reset_save_requested()
 signal restart_requested()
@@ -92,6 +93,13 @@ var _sector_page_btns: Array[Button] = []
 var _sector_btns: Dictionary = {}
 var _selected_diff: WaveData.Difficulty = WaveData.Difficulty.NORMAL
 var _diff_btns: Dictionary = {}
+var _menu_diff_title: Label
+var _menu_directives_btn: Button
+var _directives_overlay: ColorRect
+var _directives_sub_lbl: Label
+var _directives_close_btn: Button
+var _directive_card_btns: Dictionary = {}
+var _selected_directives: Array[String] = []
 
 # Next-wave preview strip / tablet docked intel card
 var _wave_preview_panel: PanelContainer
@@ -161,6 +169,8 @@ var _audio_sfx_vol: float = 0.85
 var _audio_sfx_muted: bool = false
 var _audio_music_vol: float = 0.50
 var _audio_music_muted: bool = false
+var _graphics_quality: String = "auto"
+var _graphics_resolved_high: bool = true
 
 # 2-click confirmation timers (real seconds)
 var _confirm_restart_timer: float = 0.0
@@ -174,6 +184,7 @@ var _end_rank_header: Label
 var _end_rank_title: Label
 var _end_new_best_lbl: Label
 var _end_summary: Label
+var _end_ordnance_lbl: Label
 var _end_next_btn: Button
 var _end_secret_btn: Button
 var _secret_map_id: String = ""
@@ -245,7 +256,7 @@ func _get_desktop_hud_bounds() -> Dictionary:
 	if _bottom_dock != null:
 		dock_w = maxf(dock_w, ceilf(_bottom_dock.get_combined_minimum_size().x))
 	var gap: float = 12.0
-	var insp_w: float = 326.0
+	var insp_w: float = 368.0
 	var ideal_w: float = dock_w + gap + insp_w
 	var hud_w: float = minf(safe_w - 20.0, ideal_w)
 	var hud_l: float = maxf(10.0, floorf((safe_w - hud_w) * 0.5))
@@ -449,6 +460,8 @@ func _apply_touch_mode_layout() -> void:
 		_medals_close_btn.text = "CLOSE" if _is_touch_mode else "CLOSE  [ESC]"
 	if _about_close_btn != null:
 		_about_close_btn.text = "CLOSE" if _is_touch_mode else "CLOSE  [ESC]"
+	if _directives_close_btn != null:
+		_directives_close_btn.text = "CONFIRM" if _is_touch_mode else "CONFIRM  [ESC]"
 	if _menu_controls_lbl != null:
 		if _is_touch_mode:
 			_menu_controls_lbl.text = "TOUCH CONTROLS:  Tap Turret & Tap Pad Twice to Build  •  Tap Turret to Upgrade / Sell\nAir Strike: Tap Map to Aim, Tap Reticle to Strike  •  1-Finger Drag to Pan  •  2-Finger Pinch to Zoom"
@@ -594,6 +607,7 @@ func _build_ui() -> void:
 	_build_end_overlay()
 	_build_medals_overlay()
 	_build_about_overlay()
+	_build_directives_overlay()
 	_build_medal_toast()
 
 func _build_top_bar() -> void:
@@ -910,7 +924,7 @@ func _build_wave_preview() -> void:
 
 func _build_audio_controls(parent: VBoxContainer) -> void:
 	var title := Label.new()
-	title.text = "AUDIO CONTROLS"
+	title.text = "AUDIO & GRAPHICS"
 	title.add_theme_font_size_override("font_size", 12)
 	title.add_theme_color_override("font_color", COL_AMBER)
 	parent.add_child(title)
@@ -922,7 +936,7 @@ func _build_audio_controls(parent: VBoxContainer) -> void:
 
 	var sfx_lbl := Label.new()
 	sfx_lbl.text = "SFX"
-	sfx_lbl.custom_minimum_size = Vector2(54, 0)
+	sfx_lbl.custom_minimum_size = Vector2(68, 0)
 	sfx_lbl.add_theme_font_size_override("font_size", 12)
 	sfx_lbl.add_theme_color_override("font_color", COL_TEXT)
 	sfx_row.add_child(sfx_lbl)
@@ -939,7 +953,7 @@ func _build_audio_controls(parent: VBoxContainer) -> void:
 
 	var sfx_pct := Label.new()
 	sfx_pct.text = "%d%%" % int(round(_audio_sfx_vol * 100.0))
-	sfx_pct.custom_minimum_size = Vector2(40, 0)
+	sfx_pct.custom_minimum_size = Vector2(44, 0)
 	sfx_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	sfx_pct.add_theme_font_size_override("font_size", 12)
 	sfx_pct.add_theme_color_override("font_color", COL_MUTED)
@@ -959,7 +973,7 @@ func _build_audio_controls(parent: VBoxContainer) -> void:
 
 	var mus_lbl := Label.new()
 	mus_lbl.text = "MUSIC"
-	mus_lbl.custom_minimum_size = Vector2(54, 0)
+	mus_lbl.custom_minimum_size = Vector2(68, 0)
 	mus_lbl.add_theme_font_size_override("font_size", 12)
 	mus_lbl.add_theme_color_override("font_color", COL_TEXT)
 	mus_row.add_child(mus_lbl)
@@ -988,6 +1002,38 @@ func _build_audio_controls(parent: VBoxContainer) -> void:
 	mus_mute_btn.add_theme_font_size_override("font_size", 11)
 	_style_button(mus_mute_btn, COL_GREEN, Color(0.11, 0.19, 0.12, 0.95), 6, 2)
 	mus_row.add_child(mus_mute_btn)
+
+	# GRAPHICS Row (AUTO / HIGH / BALANCED)
+	var gfx_row := HBoxContainer.new()
+	gfx_row.add_theme_constant_override("separation", 6)
+	parent.add_child(gfx_row)
+
+	var gfx_lbl := Label.new()
+	gfx_lbl.text = "GRAPHICS"
+	gfx_lbl.custom_minimum_size = Vector2(68, 0)
+	gfx_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	gfx_lbl.add_theme_font_size_override("font_size", 12)
+	gfx_lbl.add_theme_color_override("font_color", COL_TEXT)
+	gfx_row.add_child(gfx_lbl)
+
+	var gfx_btns: Dictionary = {}
+	for item in [["auto", "AUTO"], ["high", "HIGH"], ["balanced", "BALANCED"]]:
+		var mode_id: String = String(item[0])
+		var gbtn := Button.new()
+		gbtn.text = String(item[1])
+		gbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gbtn.custom_minimum_size = Vector2(0, 26)
+		gbtn.add_theme_font_size_override("font_size", 11)
+		_style_button(gbtn, COL_BORDER, Color(0.10, 0.12, 0.11, 0.92), 6, 2)
+		gbtn.pressed.connect(func():
+			if _graphics_quality == mode_id:
+				return
+			_graphics_quality = mode_id
+			_sync_audio_ui_controls()
+			graphics_quality_changed.emit(_graphics_quality)
+		)
+		gfx_row.add_child(gbtn)
+		gfx_btns[mode_id] = gbtn
 
 	sfx_slider.value_changed.connect(func(v: float):
 		if _syncing_audio_ui:
@@ -1025,6 +1071,7 @@ func _build_audio_controls(parent: VBoxContainer) -> void:
 		"mus_slider": mus_slider,
 		"mus_pct": mus_pct,
 		"mus_mute_btn": mus_mute_btn,
+		"gfx_btns": gfx_btns,
 	})
 
 func _emit_audio_changed() -> void:
@@ -1036,6 +1083,11 @@ func set_audio_state(master_muted: bool, sfx_vol: float, sfx_muted: bool, music_
 	_audio_sfx_muted = sfx_muted
 	_audio_music_vol = clampf(music_vol, 0.0, 1.10)
 	_audio_music_muted = music_muted
+	_sync_audio_ui_controls()
+
+func set_graphics_quality(mode: String, resolved_high: bool) -> void:
+	_graphics_quality = mode if mode in ["auto", "high", "balanced"] else "auto"
+	_graphics_resolved_high = resolved_high
 	_sync_audio_ui_controls()
 
 func _sync_audio_ui_controls() -> void:
@@ -1068,6 +1120,21 @@ func _sync_audio_ui_controls() -> void:
 			Color(0.24, 0.10, 0.09, 0.95) if _audio_music_muted else Color(0.11, 0.19, 0.12, 0.95),
 			6, 2
 		)
+
+		var gfx_btns: Dictionary = s.get("gfx_btns", {})
+		for mode_id in gfx_btns.keys():
+			var gbtn: Button = gfx_btns[mode_id]
+			var is_sel: bool = (String(mode_id) == _graphics_quality)
+			if String(mode_id) == "auto":
+				gbtn.text = "AUTO (%s)" % ("HI" if _graphics_resolved_high else "BAL") if is_sel else "AUTO"
+			_style_button_cached(
+				gbtn,
+				"gfx_sel" if is_sel else "gfx_off",
+				COL_AMBER if is_sel else COL_BORDER,
+				Color(0.20, 0.22, 0.14, 0.98) if is_sel else Color(0.10, 0.12, 0.11, 0.92),
+				Color.WHITE if is_sel else COL_MUTED,
+				6, 2
+			)
 	_syncing_audio_ui = false
 
 func _build_pause_overlay() -> void:
@@ -1083,7 +1150,7 @@ func _build_pause_overlay() -> void:
 	_pause_overlay.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(440, 330)
+	card.custom_minimum_size = Vector2(452, 368)
 	card.add_theme_stylebox_override("panel", _make_box(COL_BG_DARK, COL_AMBER, 6, 2, 24, 20))
 	center.add_child(card)
 
@@ -1201,12 +1268,12 @@ func _build_audio_overlay() -> void:
 	_audio_overlay.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(420, 210)
+	card.custom_minimum_size = Vector2(442, 246)
 	card.add_theme_stylebox_override("panel", _make_box(COL_BG_DARK, COL_AMBER, 6, 2, 24, 20))
 	center.add_child(card)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 11)
 	card.add_child(vbox)
 
 	_build_audio_controls(vbox)
@@ -1766,7 +1833,7 @@ func _build_about_overlay() -> void:
 		man_v.add_child(lbl)
 
 	var tip_lbl := Label.new()
-	tip_lbl.text = "\nTACTICAL NOTE: Turrets earn veteran chevrons at 15 (DECORATED), 35 (TENURED) and 60 (EMERITUS) kills. Calling waves early with [N] awards bonus funding and improves your final sector efficiency valuation."
+	tip_lbl.text = "\nTACTICAL NOTE: Turrets earn veteran promotions at 15 (DECORATED: +4% ROF, +3% RNG), 35 (TENURED: +8% ROF, +6% RNG) and 60 (EMERITUS: +12% ROF, +10% RNG) kills. Selling a turret forfeits its veteran status. Calling waves early with [N] awards bonus funding and improves your final sector efficiency valuation."
 	tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip_lbl.add_theme_font_size_override("font_size", 11)
 	tip_lbl.add_theme_color_override("font_color", COL_GREEN)
@@ -1792,6 +1859,174 @@ func hide_about_overlay() -> void:
 
 func is_about_overlay_visible() -> bool:
 	return _about_overlay != null and _about_overlay.visible
+
+func _build_directives_overlay() -> void:
+	_directives_overlay = ColorRect.new()
+	_directives_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_directives_overlay.color = Color(0.02, 0.03, 0.02, 0.85)
+	_directives_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_directives_overlay.visible = false
+	_root.add_child(_directives_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_directives_overlay.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(780, 440)
+	card.add_theme_stylebox_override("panel", _make_box(COL_BG_DARK, COL_AMBER, 6, 2, 20, 16))
+	center.add_child(card)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	card.add_child(vbox)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	vbox.add_child(hdr)
+
+	var title := Label.new()
+	title.text = "PARLIAMENTARY DIRECTIVES  —  OPTIONAL BUREAUCRATIC HANDICAPS"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_color_override("font_color", COL_AMBER)
+	hdr.add_child(title)
+
+	var clear_btn := Button.new()
+	clear_btn.text = "CLEAR ALL"
+	clear_btn.custom_minimum_size = Vector2(88, 28)
+	clear_btn.add_theme_font_size_override("font_size", 11)
+	_style_button(clear_btn, Color(0.56, 0.30, 0.28), Color(0.16, 0.09, 0.09, 0.95), 8, 2)
+	clear_btn.pressed.connect(func(): _clear_directives())
+	hdr.add_child(clear_btn)
+
+	_directives_close_btn = Button.new()
+	_directives_close_btn.text = "CONFIRM  [ESC]"
+	_directives_close_btn.custom_minimum_size = Vector2(118, 28)
+	_directives_close_btn.add_theme_font_size_override("font_size", 11)
+	_style_button(_directives_close_btn, COL_GREEN, Color(0.11, 0.24, 0.13, 0.98), 8, 2)
+	_directives_close_btn.pressed.connect(func(): hide_directives_overlay())
+	hdr.add_child(_directives_close_btn)
+
+	var sub_bar := PanelContainer.new()
+	sub_bar.add_theme_stylebox_override("panel", _make_box(Color(0.09, 0.11, 0.09, 0.96), COL_BORDER, 4, 1, 12, 6))
+	vbox.add_child(sub_bar)
+
+	_directives_sub_lbl = Label.new()
+	_directives_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_directives_sub_lbl.add_theme_font_size_override("font_size", 12)
+	_directives_sub_lbl.add_theme_color_override("font_color", COL_AMBER)
+	sub_bar.add_child(_directives_sub_lbl)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	vbox.add_child(grid)
+
+	_directive_card_btns.clear()
+	for d in DirectiveData.get_all_directives():
+		var did: String = String(d["id"])
+		var btn := Button.new()
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 86)
+		btn.add_theme_font_size_override("font_size", 11)
+		_style_button(btn, COL_BORDER, Color(0.09, 0.11, 0.10, 0.94), 10, 6)
+		btn.pressed.connect(func(): _toggle_directive(did))
+		grid.add_child(btn)
+		_directive_card_btns[did] = btn
+
+func show_directives_overlay() -> void:
+	if _directives_overlay != null:
+		_refresh_directives_ui()
+		_directives_overlay.visible = true
+
+func hide_directives_overlay() -> void:
+	if _directives_overlay != null:
+		_directives_overlay.visible = false
+
+func is_directives_overlay_visible() -> bool:
+	return _directives_overlay != null and _directives_overlay.visible
+
+func get_selected_directives() -> Array[String]:
+	return _selected_directives.duplicate()
+
+func _toggle_directive(dir_id: String) -> void:
+	if _selected_directives.has(dir_id):
+		_selected_directives.erase(dir_id)
+	else:
+		_selected_directives.append(dir_id)
+	_refresh_directives_ui()
+
+func _clear_directives() -> void:
+	_selected_directives.clear()
+	_refresh_directives_ui()
+
+func _refresh_difficulty_btn_labels() -> void:
+	if _diff_btns.is_empty():
+		return
+	var map_bonus: int = int(MapData.get_map_by_id(_selected_map_id).get("cash_bonus", 0))
+	var glass_on: bool = _selected_directives.has("glass_hq")
+	for d in _diff_btns.keys():
+		var cfg := WaveData.get_difficulty_config(d)
+		var btn: Button = _diff_btns[d]
+		var start_c: int = DirectiveData.compute_effective_start_cash(int(cfg["start_cash"]) + map_bonus, _selected_directives)
+		var start_hp: int = 1 if glass_on else int(cfg["start_lives"])
+		btn.text = "%s\n$%d • %d HP" % [cfg["name"], start_c, start_hp]
+
+func _refresh_directives_ui() -> void:
+	var cnt: int = _selected_directives.size()
+	var bonus_pct: int = DirectiveData.compute_bonus_pct(_selected_directives)
+	var m := MapData.get_map_by_id(_selected_map_id)
+	var map_short: String = String(m.get("short_name", "SECTOR"))
+
+	if _menu_diff_title != null:
+		if cnt > 0:
+			_menu_diff_title.text = "SELECT DIFFICULTY  •  DIRECTIVES: +%d%% VALUATION" % bonus_pct
+			_menu_diff_title.add_theme_color_override("font_color", Color(0.98, 0.62, 0.24))
+		else:
+			_menu_diff_title.text = "SELECT DIFFICULTY:"
+			_menu_diff_title.add_theme_color_override("font_color", COL_AMBER)
+
+	if _menu_directives_btn != null:
+		if cnt > 0:
+			_menu_directives_btn.text = "* DIRECTIVES (%d) +%d%%" % [cnt, bonus_pct]
+			_style_button_cached(_menu_directives_btn, "dir_on", Color(0.98, 0.56, 0.22), Color(0.24, 0.14, 0.09, 0.98), Color(1.0, 0.88, 0.62), 8, 2)
+		else:
+			_menu_directives_btn.text = "DIRECTIVES (0)"
+			_style_button_cached(_menu_directives_btn, "dir_off", COL_BORDER, Color(0.11, 0.14, 0.12, 0.95), COL_TEXT, 8, 2)
+
+	if _directives_sub_lbl != null:
+		if cnt > 0:
+			_directives_sub_lbl.text = "ACTIVE DIRECTIVES: %d / %d   •   VALUATION UPLIFT: +%d%%   (RANK 50 REMAINS PROTECTED)" % [cnt, DirectiveData.DIRECTIVES.size(), bonus_pct]
+			_directives_sub_lbl.add_theme_color_override("font_color", Color(0.98, 0.68, 0.28))
+		else:
+			_directives_sub_lbl.text = "ACTIVE DIRECTIVES: 0 / %d   •   SELECT ANY COMBINATION FOR HIGHER VALUATION" % DirectiveData.DIRECTIVES.size()
+			_directives_sub_lbl.add_theme_color_override("font_color", COL_MUTED)
+
+	for d in DirectiveData.get_all_directives():
+		var did: String = String(d["id"])
+		if not _directive_card_btns.has(did):
+			continue
+		var btn: Button = _directive_card_btns[did]
+		var active: bool = _selected_directives.has(did)
+		var pct: int = int(round(float(d["valuation_bonus"]) * 100.0))
+		var status_tag: String = "[AUTHORIZED]" if active else "[INACTIVE]"
+		var body_txt: String = String(d["desc"])
+		if did == "procurement":
+			body_txt = "Redacted in %s: %s.\n%s" % [map_short, DirectiveData.get_banned_turret_names(_selected_map_id), body_txt]
+		btn.text = "%s  %s  [+%d%%]\n%s" % [status_tag, String(d["title"]).to_upper(), pct, body_txt]
+		if active:
+			_style_button_cached(btn, "on", Color(0.98, 0.56, 0.22), Color(0.24, 0.14, 0.09, 0.98), Color(1.0, 0.94, 0.84), 10, 6)
+		else:
+			_style_button_cached(btn, "off", COL_BORDER, Color(0.09, 0.11, 0.10, 0.94), COL_TEXT, 10, 6)
+
+	_refresh_difficulty_btn_labels()
 
 func _build_menu_overlay() -> void:
 	_menu_overlay = ColorRect.new()
@@ -1880,8 +2115,8 @@ func _build_menu_overlay() -> void:
 	sector_header.add_child(_menu_medals_btn)
 
 	var audio_btn := Button.new()
-	audio_btn.text = "AUDIO"
-	audio_btn.custom_minimum_size = Vector2(60, 24)
+	audio_btn.text = "SETTINGS"
+	audio_btn.custom_minimum_size = Vector2(76, 24)
 	audio_btn.add_theme_font_size_override("font_size", 11)
 	_style_button(audio_btn, COL_BORDER, Color(0.11, 0.14, 0.12, 0.95), 8, 2)
 	audio_btn.pressed.connect(func():
@@ -1929,11 +2164,25 @@ func _build_menu_overlay() -> void:
 	_menu_record_label.add_theme_color_override("font_color", COL_MUTED)
 	vbox.add_child(_menu_record_label)
 
-	var diff_title := Label.new()
-	diff_title.text = "SELECT DIFFICULTY:"
-	diff_title.add_theme_font_size_override("font_size", 12)
-	diff_title.add_theme_color_override("font_color", COL_AMBER)
-	vbox.add_child(diff_title)
+	var diff_header_row := HBoxContainer.new()
+	diff_header_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(diff_header_row)
+
+	_menu_diff_title = Label.new()
+	_menu_diff_title.text = "SELECT DIFFICULTY:"
+	_menu_diff_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_menu_diff_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_menu_diff_title.add_theme_font_size_override("font_size", 12)
+	_menu_diff_title.add_theme_color_override("font_color", COL_AMBER)
+	diff_header_row.add_child(_menu_diff_title)
+
+	_menu_directives_btn = Button.new()
+	_menu_directives_btn.text = "DIRECTIVES (0)"
+	_menu_directives_btn.custom_minimum_size = Vector2(180, 24)
+	_menu_directives_btn.add_theme_font_size_override("font_size", 11)
+	_style_button(_menu_directives_btn, COL_BORDER, Color(0.11, 0.14, 0.12, 0.95), 8, 2)
+	_menu_directives_btn.pressed.connect(func(): show_directives_overlay())
+	diff_header_row.add_child(_menu_directives_btn)
 
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 8)
@@ -1965,7 +2214,8 @@ func _build_menu_overlay() -> void:
 	_style_button(deploy_btn, COL_GREEN, Color(0.11, 0.24, 0.13, 0.98))
 	deploy_btn.pressed.connect(func():
 		_menu_overlay.visible = false
-		start_game_requested.emit(_selected_map_id, _selected_diff)
+		_directives_overlay.visible = false
+		start_game_requested.emit(_selected_map_id, _selected_diff, _selected_directives.duplicate())
 	)
 	vbox.add_child(deploy_btn)
 
@@ -2003,6 +2253,7 @@ func _build_menu_overlay() -> void:
 	_set_sector_page(0)
 	_select_sector("iron_valley", false)
 	_select_difficulty(WaveData.Difficulty.NORMAL)
+	_refresh_directives_ui()
 
 func _set_sector_page(page_idx: int) -> void:
 	_sector_page = clampi(page_idx, 0, _sector_page_count - 1)
@@ -2062,7 +2313,9 @@ func _refresh_sector_cards() -> void:
 			var medal := RankData.get_medal_info(rank_num)
 			var d_idx: int = clampi(int(rec.get("best_difficulty", 1)), 0, 3)
 			var d_name: String = String(WaveData.get_difficulty_config(d_idx as WaveData.Difficulty)["name"])
-			btn.text = "%02d %s  %s\nCLEARED [%s] • R%d" % [int(m["index"]), String(m["short_name"]), String(medal["short"]), d_name, rank_num]
+			var best_d: int = int(rec.get("best_directives", 0))
+			var d_tag: String = ("%s • D%d" % [d_name, best_d]) if best_d > 0 else d_name
+			btn.text = "%02d %s  %s\nCLEARED [%s] • R%d" % [int(m["index"]), String(m["short_name"]), String(medal["short"]), d_tag, rank_num]
 		else:
 			btn.text = "%02d %s\n%s" % [int(m["index"]), String(m["short_name"]), String(m["tag"])]
 	# Re-apply border styling so cleared cards highlight subtly
@@ -2080,8 +2333,10 @@ func _refresh_selected_sector_record() -> void:
 		var pct: float = float(rec.get("best_pct", 0.0))
 		var worth: int = int(rec.get("best_net_worth", 0))
 		var r_title: String = String(rec.get("best_rank_title", "Private"))
+		var best_d: int = int(rec.get("best_directives", 0))
+		var d_tag: String = ("%s • D%d" % [d_name, best_d]) if best_d > 0 else d_name
 		_menu_record_label.text = "BEST RECORD: %s %s  •  [%s]  •  %.1f%%  •  NET $%d  •  RANK %d/50: %s" % [
-			String(medal["stars"]), String(medal["id"]), d_name, pct, worth, rank_num, r_title
+			String(medal["stars"]), String(medal["id"]), d_tag, pct, worth, rank_num, r_title
 		]
 		_menu_record_label.add_theme_color_override("font_color", medal["color"])
 	else:
@@ -2095,6 +2350,7 @@ func _select_sector(map_id: String, emit_signal: bool) -> void:
 	_menu_sub.text = "SECTOR %02d  •  %s" % [int(m["index"]), String(m["tag"])]
 	_menu_brief.text = String(m["briefing"])
 	_refresh_selected_sector_record()
+	_refresh_directives_ui()
 
 	for key in _sector_btns.keys():
 		var btn: Button = _sector_btns[key]
@@ -2178,7 +2434,7 @@ func _build_end_overlay() -> void:
 	center.add_child(card)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 11)
 	card.add_child(vbox)
 
 	_end_title = Label.new()
@@ -2220,6 +2476,14 @@ func _build_end_overlay() -> void:
 	_end_summary.add_theme_font_size_override("font_size", 13)
 	_end_summary.add_theme_color_override("font_color", COL_TEXT)
 	vbox.add_child(_end_summary)
+
+	_end_ordnance_lbl = Label.new()
+	_end_ordnance_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_ordnance_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_end_ordnance_lbl.add_theme_font_size_override("font_size", 11)
+	_end_ordnance_lbl.add_theme_color_override("font_color", COL_MUTED)
+	_end_ordnance_lbl.visible = false
+	vbox.add_child(_end_ordnance_lbl)
 
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 10)
@@ -2300,6 +2564,8 @@ func show_menu() -> void:
 	_pause_overlay.visible = false
 	_audio_overlay.visible = false
 	_about_overlay.visible = false
+	if _directives_overlay != null:
+		_directives_overlay.visible = false
 	_inspector_panel.visible = false
 	_wave_preview_has_data = false
 	_wave_preview_panel.visible = false
@@ -2307,11 +2573,14 @@ func show_menu() -> void:
 		_bottom_dock.visible = true
 	_reset_title_easter_egg()
 	_reset_save_confirm_btn()
+	_refresh_directives_ui()
 
 func hide_menu() -> void:
 	_menu_overlay.visible = false
 	_audio_overlay.visible = false
 	_about_overlay.visible = false
+	if _directives_overlay != null:
+		_directives_overlay.visible = false
 
 func get_selected_difficulty() -> WaveData.Difficulty:
 	return _selected_diff
@@ -2326,7 +2595,8 @@ func show_end_screen(
 	has_next_sector: bool,
 	eval_res: Dictionary = {},
 	is_new_best: bool = false,
-	secret_event: Dictionary = {}
+	secret_event: Dictionary = {},
+	damage_by_source: Dictionary = {}
 ) -> void:
 	_pause_overlay.visible = false
 	_wave_preview_has_data = false
@@ -2338,12 +2608,16 @@ func show_end_screen(
 	if victory:
 		var mcol: Color = eval_res.get("medal_color", COL_AMBER)
 		_end_rank_panel.add_theme_stylebox_override("panel", _make_box(Color(0.09, 0.12, 0.09, 0.96), mcol, 5, 2, 14, 10))
-		_end_rank_header.text = "RANK %d / %d   •   %s %s MEDAL   •   %.1f%% EFFICIENCY" % [
+		var dir_suffix := ""
+		if int(eval_res.get("directives_count", 0)) > 0:
+			dir_suffix = "  •  DIRECTIVES +%d%%" % int(eval_res.get("directives_bonus_pct", 0))
+		_end_rank_header.text = "RANK %d / %d   •   %s %s MEDAL   •   %.1f%% EFFICIENCY%s" % [
 			int(eval_res.get("rank_num", 1)),
 			int(eval_res.get("rank_total", 50)),
 			String(eval_res.get("medal_stars", "*")),
 			String(eval_res.get("medal_id", "BRONZE")),
 			float(eval_res.get("efficiency_pct", 0.0)),
+			dir_suffix,
 		]
 		_end_rank_header.add_theme_color_override("font_color", mcol)
 		_end_rank_title.text = String(eval_res.get("rank_title", "Private"))
@@ -2380,6 +2654,7 @@ func show_end_screen(
 		]
 
 	_end_next_btn.visible = (victory and has_next_sector)
+	_update_end_ordnance_audit(damage_by_source)
 	if (not victory) and not secret_event.is_empty():
 		_secret_map_id = String(secret_event["map_id"])
 		_end_secret_btn.text = "* %s *" % String(secret_event["title"])
@@ -2388,7 +2663,52 @@ func show_end_screen(
 		_secret_map_id = ""
 		_end_secret_btn.visible = false
 
-func update_wave_preview(visible_now: bool, next_wave_num: int, total_waves: int, wave_def: Dictionary) -> void:
+func _update_end_ordnance_audit(damage_by_source: Dictionary) -> void:
+	if _end_ordnance_lbl == null:
+		return
+	var total_dmg: float = 0.0
+	var rows: Array[Dictionary] = []
+	for k in damage_by_source.keys():
+		var v: float = float(damage_by_source[k])
+		if v > 0.0:
+			total_dmg += v
+			rows.append({"id": String(k), "dmg": v})
+	if total_dmg <= 0.0 or rows.is_empty():
+		_end_ordnance_lbl.visible = false
+		return
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["dmg"]) > float(b["dmg"]))
+	var labels: Dictionary = {
+		"vulcan": "VULCAN",
+		"cryo": "CRYO",
+		"cannon": "HOWITZER",
+		"missile": "SAM",
+		"drone": "DRONE",
+		"laser": "LASER",
+		"mlrs": "MLRS",
+		"airstrike": "AIR STRIKE",
+	}
+	var parts: PackedStringArray = PackedStringArray()
+	var shown: int = mini(4, rows.size())
+	for i in range(shown):
+		var src_id: String = String(rows[i]["id"])
+		var pct: int = int(round((float(rows[i]["dmg"]) / total_dmg) * 100.0))
+		if pct <= 0 and i > 0:
+			continue
+		parts.append("%s %d%%" % [String(labels.get(src_id, src_id.to_upper())), maxi(1, pct)])
+	if parts.is_empty():
+		_end_ordnance_lbl.visible = false
+	else:
+		_end_ordnance_lbl.text = "ORDNANCE AUDIT:  " + "  •  ".join(parts)
+		_end_ordnance_lbl.visible = true
+
+static func _format_compact_num(val: float) -> String:
+	if val >= 1000000.0:
+		return "%.2fM" % (val / 1000000.0)
+	if val >= 1000.0:
+		return "%.1fk" % (val / 1000.0)
+	return "%d" % int(round(val))
+
+func update_wave_preview(visible_now: bool, next_wave_num: int, total_waves: int, wave_def: Dictionary, redacted: bool = false) -> void:
 	if not visible_now or wave_def.is_empty():
 		_wave_preview_has_data = false
 		_wave_preview_panel.visible = false
@@ -2396,11 +2716,26 @@ func update_wave_preview(visible_now: bool, next_wave_num: int, total_waves: int
 		return
 	_wave_preview_has_data = true
 	_wave_preview_panel.visible = not (_is_touch_mode and _inspector_panel != null and _inspector_panel.visible)
-	var pkey: String = "%d/%d:%s" % [next_wave_num, total_waves, String(wave_def.get("title", ""))]
+	var pkey: String = "%d/%d:%s:%d" % [next_wave_num, total_waves, String(wave_def.get("title", "")), 1 if redacted else 0]
 	if pkey == _last_preview_key:
 		return
 	_last_preview_key = pkey
 
+	if redacted:
+		_preview_wave_lbl.text = "WAVE %d/%d:" % [next_wave_num, total_waves]
+		for c in _preview_tags_box.get_children():
+			c.queue_free()
+		var redact_msg := "[THREAT ASSESSMENT REDACTED BY SUBCOMMITTEE]"
+		_preview_units_lbl.text = redact_msg
+		_preview_units_lbl.add_theme_color_override("font_color", COL_AMBER)
+		if _preview_units_touch_lbl != null:
+			_preview_units_touch_lbl.text = redact_msg
+			_preview_units_touch_lbl.add_theme_color_override("font_color", COL_AMBER)
+		return
+
+	_preview_units_lbl.add_theme_color_override("font_color", COL_TEXT)
+	if _preview_units_touch_lbl != null:
+		_preview_units_touch_lbl.add_theme_color_override("font_color", COL_TEXT)
 	_preview_wave_lbl.text = ("NEXT W%02d" % next_wave_num) if _is_touch_mode else ("NEXT W%02d:" % next_wave_num)
 
 	# Aggregate counts & threat tags across groups
@@ -2492,7 +2827,7 @@ func show_wave_banner(text: String) -> void:
 	_banner_panel.modulate.a = 1.0
 	_banner_timer = 3.2
 
-func update_top_bar(sector_name: String, cash: int, lives: int, max_lives: int, wave_num: int, total_waves: int, diff_cfg: Dictionary, paused: bool, speed: float, muted: bool) -> void:
+func update_top_bar(sector_name: String, cash: int, lives: int, max_lives: int, wave_num: int, total_waves: int, diff_cfg: Dictionary, paused: bool, speed: float, muted: bool, directives_count: int = 0) -> void:
 	_sector_label.text = sector_name
 	_cash_label.text = "$ %d" % cash
 	_lives_label.text = "HQ %d / %d" % [lives, max_lives]
@@ -2504,7 +2839,7 @@ func update_top_bar(sector_name: String, cash: int, lives: int, max_lives: int, 
 		_lives_label.add_theme_color_override("font_color", COL_GREEN)
 
 	_wave_label.text = "WAVE %d / %d" % [wave_num, total_waves]
-	_diff_label.text = "[%s]" % String(diff_cfg["name"])
+	_diff_label.text = ("[%s • D%d]" % [String(diff_cfg["name"]), directives_count]) if directives_count > 0 else ("[%s]" % String(diff_cfg["name"]))
 	_diff_label.add_theme_color_override("font_color", diff_cfg["accent"])
 
 	_pause_btn.text = ">" if paused else "||"
@@ -2522,10 +2857,22 @@ func update_top_bar(sector_name: String, cash: int, lives: int, max_lives: int, 
 			Color(0.12, 0.22, 0.14, 0.96) if active else Color(0.10, 0.12, 0.11, 0.95)
 		)
 
-func update_dock(cash: int, placing_type: Variant, airstrike_cd: float, airstrike_max_cd: float, airstrike_aiming: bool, can_call_next: bool, next_wave_num: int, early_bonus: int, all_launched: bool, airstrike_preview_active: bool = false) -> void:
+func update_dock(cash: int, placing_type: Variant, airstrike_cd: float, airstrike_max_cd: float, airstrike_aiming: bool, can_call_next: bool, next_wave_num: int, early_bonus: int, all_launched: bool, airstrike_preview_active: bool = false, banned_turrets: Array = []) -> void:
 	for t_type in _turret_btns.keys():
 		var btn: Button = _turret_btns[t_type]
 		var cfg := TurretData.get_config(t_type)
+		if banned_turrets.has(t_type):
+			btn.disabled = true
+			if btn.text != "[REDACTED]\nCOMMITTEE":
+				btn.text = "[REDACTED]\nCOMMITTEE"
+			_style_button_cached(btn, "banned", Color(0.54, 0.22, 0.20), Color(0.11, 0.07, 0.07, 0.88), Color(0.68, 0.36, 0.34), 4, 3)
+			continue
+		if btn.disabled:
+			btn.disabled = false
+			if _is_touch_mode:
+				btn.text = "%s\n$%d\n%s" % [cfg["short"], int(cfg["base_cost"]), cfg["role"]]
+			else:
+				btn.text = "[%s] %s\n$%d\n%s" % [cfg["hotkey"], cfg["short"], int(cfg["base_cost"]), cfg["role"]]
 		var cost: int = int(cfg["base_cost"])
 		var affordable := cash >= cost
 		var selected: bool = (placing_type != null and placing_type == t_type)
@@ -2580,7 +2927,7 @@ func update_dock(cash: int, placing_type: Variant, airstrike_cd: float, airstrik
 		_next_wave_btn.disabled = true
 		_next_wave_btn.text = "WAVE %d\nINBOUND" % (next_wave_num - 1)
 
-func update_inspector(turret: Turret, cash: int, drone_assign_aiming: bool = false) -> void:
+func update_inspector(turret: Turret, cash: int, drone_assign_aiming: bool = false, austerity_active: bool = false) -> void:
 	if turret == null or not is_instance_valid(turret):
 		if _inspector_panel.visible:
 			_inspector_panel.visible = false
@@ -2599,27 +2946,41 @@ func update_inspector(turret: Turret, cash: int, drone_assign_aiming: bool = fal
 
 	var cfg := turret.config
 	var st := turret.get_stats()
+	var vet_tier := turret.get_veteran_tier()
 	var vet := turret.get_veteran_title()
-	var vet_tag := ("  [%s]" % vet) if vet != "" else ""
-	_insp_title.text = "%s%s  •  LV %d/4   |   KILLS: %d" % [String(cfg["name"]), vet_tag, turret.level + 1, turret.kills]
+	var dmg_txt := _format_compact_num(turret.damage_dealt)
+	if vet != "":
+		_insp_title.text = "%s [%s]  •  LV %d/4   |   KILLS: %d  •  DMG: %s" % [String(cfg["name"]), vet, turret.level + 1, turret.kills, dmg_txt]
+		_insp_title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.28))
+	else:
+		_insp_title.text = "%s  •  LV %d/4   |   KILLS: %d  •  DMG: %s" % [String(cfg["name"]), turret.level + 1, turret.kills, dmg_txt]
+		_insp_title.add_theme_color_override("font_color", COL_AMBER)
+
+	var vet_suffix := ""
+	if vet_tier > 0:
+		var vet_bonus := TurretData.get_veteran_bonuses(vet_tier)
+		var vet_pct: int = int(round((float(vet_bonus["rof_mult"]) - 1.0) * 100.0))
+		vet_suffix = "  [VET +%d%%]" % vet_pct
 
 	if turret.turret_type == TurretData.TurretType.LASER:
 		var base_dps: float = float(st["damage"])
 		var max_dps: float = base_dps * float(st.get("max_ramp", 2.2))
-		_insp_stats.text = "DPS %.0f-%.0f   RNG %.0f   100%% AP • APS x2" % [base_dps, max_dps, float(st["range"])]
+		_insp_stats.text = "DPS %.0f-%.0f   RNG %.0f   100%% AP • APS x2%s" % [base_dps, max_dps, float(st["range"]), vet_suffix]
 	elif turret.turret_type == TurretData.TurretType.MLRS:
-		_insp_stats.text = "SALVO %dx%.0f   RNG %.0f   BURN %.0f/s" % [
+		_insp_stats.text = "SALVO %dx%.0f   RNG %.0f   BURN %.0f/s%s" % [
 			int(st.get("salvo_count", 3)),
 			float(st["damage"]),
 			float(st["range"]),
 			float(st.get("burn_dps", 14.0)),
+			vet_suffix,
 		]
 	elif turret.turret_type == TurretData.TurretType.DRONE:
-		_insp_stats.text = "UAV %.0fx%.1f/s   RADAR %.0f   [%s]" % [
+		_insp_stats.text = "UAV %.0fx%.1f/s   RADAR %.0f   [%s]%s" % [
 			float(st["damage"]),
 			float(st["fire_rate"]),
 			float(st["range"]),
 			turret.get_drone_status_label(),
+			vet_suffix,
 		]
 	else:
 		var extra := ""
@@ -2627,11 +2988,12 @@ func update_inspector(turret: Turret, cash: int, drone_assign_aiming: bool = fal
 			extra = "  SLOW %d%%" % int(round(float(st["slow"]) * 100.0))
 		elif float(st["splash"]) > 0.0:
 			extra = "  AOE %d" % int(round(float(st["splash"])))
-		_insp_stats.text = "DMG %.0f   RNG %.0f   ROF %.1f/s%s" % [
+		_insp_stats.text = "DMG %.0f   RNG %.0f   ROF %.1f/s%s%s" % [
 			float(st["damage"]),
 			float(st["range"]),
 			float(st["fire_rate"]),
 			extra,
+			vet_suffix,
 		]
 
 	if turret.can_upgrade():
@@ -2643,7 +3005,12 @@ func update_inspector(turret: Turret, cash: int, drone_assign_aiming: bool = fal
 		_insp_upgrade_btn.disabled = true
 
 	_insp_target_btn.text = "TGT: %s" % turret.get_target_mode_label()
-	_insp_sell_btn.text = "SELL +$%d" % turret.get_sell_value()
+	if austerity_active:
+		_insp_sell_btn.disabled = true
+		_insp_sell_btn.text = "NO REFUND"
+	else:
+		_insp_sell_btn.disabled = false
+		_insp_sell_btn.text = "SELL +$%d" % turret.get_sell_value()
 
 	var is_drone := (turret.turret_type == TurretData.TurretType.DRONE)
 	_insp_drone_row.visible = is_drone

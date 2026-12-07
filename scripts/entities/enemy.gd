@@ -4,6 +4,7 @@ extends Node2D
 signal died(enemy: Enemy, killer_turret: Node)
 signal reached_base(enemy: Enemy)
 signal spawn_sub_unit(enemy_type: EnemyData.EnemyType, from_pos: Vector2)
+signal damaged(amount: float, source_id: String)
 
 var enemy_type: EnemyData.EnemyType = EnemyData.EnemyType.JEEP
 var config: Dictionary = {}
@@ -45,7 +46,10 @@ var _uav_interval: float = 4.6
 var _uav_spawned: int = 0
 var _uav_max_spawns: int = 0
 var _fx: FxManager = null
+var _decals: DecalLayer = null
+var _next_tread_dist: float = 22.0
 var _bake_only: bool = false
+const SUN_2D: Vector2 = Vector2(-0.7606388, -0.6487802)
 var _use_cached_sprite: bool = false
 var _hull_sprite: Sprite2D = null
 var _last_modulate_state: int = -1
@@ -76,11 +80,15 @@ func setup(
 	reward_mult: float,
 	fx_manager: FxManager,
 	is_festive: bool = false,
-	sprite_cache: EnemySpriteCache = null
+	sprite_cache: EnemySpriteCache = null,
+	directives_cfg: Dictionary = {},
+	decals: DecalLayer = null
 ) -> void:
 	enemy_type = type
 	config = EnemyData.get_config(type)
 	_fx = fx_manager
+	_decals = decals
+	_next_tread_dist = 22.0
 	festive_mode = is_festive
 	_phase_seed = randf_range(0.0, TAU)
 	_is_mobile_perf = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web")
@@ -102,6 +110,12 @@ func setup(
 
 	base_speed = float(config["speed"]) * speed_mult
 	armor = float(config["armor"])
+	if bool(directives_cfg.get("subsidy_armor", false)):
+		armor = minf(0.82, armor + 0.10)
+		if max_shield > 0.0:
+			max_shield *= 1.35
+			shield = max_shield
+			shield_regen *= 1.35
 	var base_rew: int = int(config["reward"])
 	reward = 0 if base_rew <= 0 else maxi(1, int(round(float(base_rew) * reward_mult)))
 	lives_cost = int(config["lives_cost"])
@@ -131,6 +145,7 @@ func setup(
 		var sp_sc: float = vis_sc / EnemySpriteCache.BAKE_SCALE
 		_hull_sprite.scale = Vector2(sp_sc, sp_sc)
 		_hull_sprite.rotation = heading
+		_hull_sprite.material = Turret.get_shared_sun_material()
 		_hull_sprite.z_index = -1
 		add_child(_hull_sprite)
 		_last_modulate_state = 0
@@ -158,10 +173,24 @@ func apply_slow(amount: float, duration: float) -> void:
 	if _use_cached_sprite:
 		_overlay_active = true
 
-func take_damage(raw_damage: float, armor_pierce: float, source_turret: Node = null, shield_mult: float = 1.0) -> void:
-	if not alive:
+func _report_damage(amount: float, source_turret: Node, source_id: String) -> void:
+	if amount <= 0.0:
 		return
+	var resolved_id: String = source_id
+	if source_turret != null and is_instance_valid(source_turret):
+		if source_turret.has_method("add_damage_dealt"):
+			source_turret.add_damage_dealt(amount)
+		if resolved_id == "" and source_turret is Turret:
+			resolved_id = String((source_turret as Turret).config.get("id", ""))
+	if resolved_id != "":
+		damaged.emit(amount, resolved_id)
 
+func take_damage(raw_damage: float, armor_pierce: float, source_turret: Node = null, shield_mult: float = 1.0, source_id: String = "") -> float:
+	if not alive:
+		return 0.0
+
+	var shield_before: float = shield
+	var hp_before: float = hp
 	var remaining_raw: float = raw_damage
 	if max_shield > 0.0:
 		_shield_delay_timer = shield_regen_delay
@@ -172,7 +201,9 @@ func take_damage(raw_damage: float, armor_pierce: float, source_turret: Node = n
 				shield -= shield_dmg
 				if _use_cached_sprite:
 					_overlay_active = true
-				return
+				var shield_removed: float = maxf(0.0, shield_before - shield)
+				_report_damage(shield_removed, source_turret, source_id)
+				return shield_removed
 			else:
 				remaining_raw = (shield_dmg - shield) / maxf(0.1, shield_mult)
 				shield = 0.0
@@ -180,11 +211,16 @@ func take_damage(raw_damage: float, armor_pierce: float, source_turret: Node = n
 					_fx.spawn_shield_break(position, hit_radius + 10.0)
 
 	if remaining_raw <= 0.0:
-		return
+		var sh_only: float = maxf(0.0, shield_before - shield)
+		_report_damage(sh_only, source_turret, source_id)
+		return sh_only
 	var eff_armor: float = maxf(0.0, armor * (1.0 - clampf(armor_pierce, 0.0, 1.0)))
 	var final_dmg: float = maxf(0.2, remaining_raw * (1.0 - eff_armor))
-	hp -= final_dmg
+	hp = maxf(0.0, hp - final_dmg)
 	hit_flash = 0.11
+	var actual_removed: float = maxf(0.0, (shield_before - shield) + (hp_before - hp))
+	_report_damage(actual_removed, source_turret, source_id)
+
 	if _use_cached_sprite and hp > 0.0:
 		_overlay_active = true
 	if hp <= 0.0:
@@ -193,6 +229,7 @@ func take_damage(raw_damage: float, armor_pierce: float, source_turret: Node = n
 		var valid_source: Node = source_turret if is_instance_valid(source_turret) else null
 		died.emit(self, valid_source)
 		queue_free()
+	return actual_removed
 
 func _process(delta: float) -> void:
 	if not alive:
@@ -227,6 +264,10 @@ func _process(delta: float) -> void:
 	# Move along polyline
 	var step: float = get_current_speed() * delta
 	distance_traveled += step
+	if _decals != null and not is_air and not festive_mode and (enemy_type == EnemyData.EnemyType.TANK or enemy_type == EnemyData.EnemyType.APS_TANK or enemy_type == EnemyData.EnemyType.JUGGERNAUT):
+		if distance_traveled >= _next_tread_dist:
+			_next_tread_dist = distance_traveled + 22.0
+			_decals.add_tread(position, heading, 10.5 * float(config["scale"]))
 	var remaining: float = step
 
 	while remaining > 0.0 and path_index < path_points.size():
@@ -410,6 +451,26 @@ func _draw_bevel_poly(pts: Array[Vector2], base_col: Color, outline_col: Color, 
 	var closed := PackedVector2Array(poly)
 	closed.append(poly[0])
 	draw_polyline(closed, outline_col, 1.15, true)
+	if not _bake_only and poly.size() >= 3:
+		var c := Vector2.ZERO
+		for p in poly:
+			c += p
+		c /= float(poly.size())
+		var n_pts := poly.size()
+		for i in range(n_pts):
+			var a: Vector2 = poly[i]
+			var b: Vector2 = poly[(i + 1) % n_pts]
+			var edge := b - a
+			if edge.length_squared() < 5.0:
+				continue
+			var n := Vector2(edge.y, -edge.x).normalized()
+			if n.dot((a + b) * 0.5 - c) < 0.0:
+				n = -n
+			var ndotl: float = n.dot(SUN_2D)
+			if ndotl > 0.28:
+				var hi: Color = base_col.lightened(0.30)
+				hi.a = clampf(ndotl * 0.72, 0.0, 0.72)
+				draw_line(a, b, hi, 1.15, true)
 
 func _draw_treads(half_len: float, inner_y: float, outer_y: float, cleat_spacing: float) -> void:
 	var offset: float = fmod(distance_traveled, cleat_spacing)
@@ -1148,26 +1209,39 @@ func _draw_damage_and_status() -> void:
 		var flick: float = 0.55 + 0.45 * sin(_time * 28.0 + _phase_seed)
 		draw_circle(_xf(Vector2(-2.0, 0.0) * vis_sc), eff_r * 0.20 * flick, Color(1.0, 0.92, 0.40, 0.78))
 
-	# Cryo frost crystalline ring overlay
+	# Cryo frost crystalline ring + clinging ice shards overlay
 	var use_aa: bool = not _is_mobile_perf
 	if slow_timer > 0.0:
 		draw_arc(Vector2.ZERO, eff_r + 2.4, 0.0, TAU, 16 if _is_mobile_perf else 24, Color(0.50, 0.92, 1.0, 0.76), 2.2 if _is_mobile_perf else 1.6, use_aa)
+		var shard_col := Color(0.78, 0.96, 1.0, 0.84)
+		for ci in range(4):
+			var ca: float = heading + _phase_seed + float(ci) * (PI * 0.5) + 0.35
+			var cdir := Vector2.from_angle(ca)
+			var cperp := Vector2(-cdir.y, cdir.x)
+			var base_p: Vector2 = cdir * (eff_r * 0.78)
+			var tip_p: Vector2 = cdir * (eff_r + 4.8)
+			var mid_p: Vector2 = cdir * (eff_r + 0.8)
+			var diamond := PackedVector2Array([base_p, mid_p + cperp * 2.2, tip_p, mid_p - cperp * 2.2])
+			draw_colored_polygon(diamond, shard_col)
 
-	# Trophy APS Active Protection electromagnetic intercept dome
+	# Trophy APS Active Protection electromagnetic intercept dome + directional shimmer
 	if max_shield > 0.0 and shield > 0.0:
 		var s_ratio: float = clampf(shield / maxf(1.0, max_shield), 0.0, 1.0)
 		var pulse: float = 0.72 + 0.28 * sin(_time * 7.0 + _phase_seed)
 		var dome_r: float = eff_r + 6.0
-		var flash_boost: float = clampf(_shield_flash / 0.16, 0.0, 1.0)
+		var flash_boost: float = clampf(maxf(_shield_flash / 0.16, hit_flash / 0.11), 0.0, 1.0)
 		var fill_a: float = (0.09 + 0.08 * s_ratio) * pulse + flash_boost * 0.24
 		var edge_a: float = (0.48 + 0.42 * s_ratio) * pulse + flash_boost * 0.35
 		draw_circle(Vector2.ZERO, dome_r, Color(0.24, 0.84, 1.0, fill_a))
 		draw_arc(Vector2.ZERO, dome_r, 0.0, TAU, 18 if _is_mobile_perf else 32, Color(0.42, 0.92, 1.0, minf(1.0, edge_a)), (2.4 if _is_mobile_perf else 1.9) + flash_boost * 1.4, use_aa)
-		# Rotating APS radar intercept arcs
-		if not _is_mobile_perf:
-			for i in range(3):
-				var a: float = _time * 2.1 + float(i) * (TAU / 3.0)
-				draw_arc(Vector2.ZERO, dome_r + 2.5, a, a + 0.42, 6, Color(0.72, 0.96, 1.0, 0.72 * s_ratio), 1.5, true)
+		# Forward/flank hexagonal shimmer arc hugging the tank heading
+		var arc_a: float = clampf(0.22 + 0.35 * flash_boost + 0.14 * s_ratio, 0.0, 0.95)
+		draw_arc(Vector2.ZERO, dome_r + 1.8, heading - 1.15, heading + 1.15, 10 if _is_mobile_perf else 16, Color(0.76, 0.98, 1.0, arc_a), 2.4 + flash_boost * 1.2, use_aa)
+		# Rotating hexagonal segmented intercept ticks
+		var seg_count: int = 3 if _is_mobile_perf else 6
+		for i in range(seg_count):
+			var a: float = _time * 1.8 + float(i) * (TAU / float(seg_count))
+			draw_arc(Vector2.ZERO, dome_r + 3.0, a, a + 0.36, 4, Color(0.72, 0.98, 1.0, (0.48 + 0.42 * flash_boost) * s_ratio), 1.6, use_aa)
 
 func _draw_health_bar() -> void:
 	var is_boss: bool = (enemy_type == EnemyData.EnemyType.JUGGERNAUT or enemy_type == EnemyData.EnemyType.SKY_FORTRESS)

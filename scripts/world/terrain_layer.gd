@@ -71,6 +71,21 @@ var _dyn_redraw_accum: float = 0.0
 var _dynamic_under: _DrawRelay
 var _dynamic_over: _DrawRelay
 var _mask_tex: ImageTexture
+var _hq_integrity: float = 1.0
+var _hq_smoke_accum: float = 0.0
+var _fx_ref: FxManager = null
+var _high_graphics: bool = true
+
+func set_hq_integrity(ratio: float) -> void:
+	_hq_integrity = clampf(ratio, 0.0, 1.0)
+	if _dynamic_over != null:
+		_dynamic_over.queue_redraw()
+
+func set_fx_ref(fx: FxManager) -> void:
+	_fx_ref = fx
+
+func set_graphics_quality(is_high: bool) -> void:
+	_high_graphics = is_high
 
 func _enter_tree() -> void:
 	if _is_props_bake_clone:
@@ -1233,6 +1248,24 @@ func _process(delta: float) -> void:
 		for mt in _ambient_motes:
 			mt["x"] = fposmod(float(mt["x"]) + float(mt["vx"]) * delta, w)
 			mt["y"] = fposmod(float(mt["y"]) + float(mt["vy"]) * delta, h)
+	# Progressive Command HQ Siege smoke & electrical spark pops
+	if _fx_ref != null and _hq_integrity < 0.75:
+		_hq_smoke_accum += delta
+		var bp: Vector2 = map_data["base_pos"]
+		if _hq_integrity < 0.40:
+			var crit_iv: float = 0.24 if _high_graphics else 0.46
+			if _hq_smoke_accum >= crit_iv:
+				_hq_smoke_accum = 0.0
+				var sp := bp + Vector2(randf_range(-16.0, 22.0), randf_range(-28.0, 26.0))
+				_fx_ref.spawn_smoke(sp, randf_range(6.0, 10.0), 0.95, 0.14)
+				if randf() < 0.34:
+					_fx_ref.spawn_spark_hit(bp + Vector2(randf_range(-14.0, 18.0), randf_range(-24.0, 22.0)), Color(1.0, 0.76, 0.24), 4)
+		else:
+			var dmg_iv: float = 0.56 if _high_graphics else 0.95
+			if _hq_smoke_accum >= dmg_iv:
+				_hq_smoke_accum = 0.0
+				var sp := bp + Vector2(randf_range(-10.0, 18.0), randf_range(-20.0, 20.0))
+				_fx_ref.spawn_smoke(sp, randf_range(4.8, 7.2), 0.75, 0.30)
 	if _use_baked_props:
 		_dyn_redraw_accum += delta
 		if _dyn_redraw_accum < 0.033:
@@ -1741,8 +1774,35 @@ func _draw_hq_dynamic(ci: Node2D) -> void:
 	ci.draw_line(radar_pos - dish_perp * 10.0, radar_pos + dish_perp * 10.0, Color(0.74, 0.78, 0.78), 3.4, true)
 
 	var blink: float = 0.45 + 0.55 * sin(_time * 5.0)
-	ci.draw_circle(bp + Vector2(-15, -32), 3.2, Color(0.25, 0.96, 0.46, blink))
-	ci.draw_circle(bp + Vector2(-15, 32), 3.2, Color(0.25, 0.96, 0.46, blink))
+	if _hq_integrity >= 0.75:
+		ci.draw_circle(bp + Vector2(-15, -32), 3.2, Color(0.25, 0.96, 0.46, blink))
+		ci.draw_circle(bp + Vector2(-15, 32), 3.2, Color(0.25, 0.96, 0.46, blink))
+	elif _hq_integrity >= 0.40:
+		# Damaged HQ: 2 roof scorch marks + pulsing amber warning beacons
+		ci.draw_circle(bp + Vector2(-6.0, -6.0), 9.5, Color(0.05, 0.04, 0.03, 0.52))
+		ci.draw_circle(bp + Vector2(14.0, 8.0), 8.0, Color(0.05, 0.04, 0.03, 0.48))
+		var amb: float = 0.40 + 0.60 * sin(_time * 7.5)
+		ci.draw_circle(bp + Vector2(-15, -32), 5.0, Color(1.0, 0.68, 0.16, 0.28 * amb))
+		ci.draw_circle(bp + Vector2(-15, -32), 3.4, Color(1.0, 0.74, 0.20, amb))
+		ci.draw_circle(bp + Vector2(-15, 32), 5.0, Color(1.0, 0.68, 0.16, 0.28 * amb))
+		ci.draw_circle(bp + Vector2(-15, 32), 3.4, Color(1.0, 0.74, 0.20, amb))
+	else:
+		# Critical Siege: heavy roof craters, jagged cracks & rapid twin red emergency strobes
+		ci.draw_circle(bp + Vector2(-6.0, -6.0), 12.0, Color(0.04, 0.03, 0.03, 0.68))
+		ci.draw_circle(bp + Vector2(-6.0, -6.0), 5.5, Color(0.02, 0.02, 0.02, 0.80))
+		ci.draw_circle(bp + Vector2(14.0, 8.0), 10.5, Color(0.04, 0.03, 0.03, 0.66))
+		ci.draw_circle(bp + Vector2(14.0, 8.0), 4.8, Color(0.02, 0.02, 0.02, 0.80))
+		ci.draw_circle(bp + Vector2(-18.0, 14.0), 8.5, Color(0.04, 0.03, 0.03, 0.60))
+		ci.draw_line(bp + Vector2(-12.0, -14.0), bp + Vector2(2.0, 2.0), Color(0.05, 0.05, 0.05, 0.85), 2.0, true)
+		ci.draw_line(bp + Vector2(6.0, 14.0), bp + Vector2(20.0, 2.0), Color(0.05, 0.05, 0.05, 0.85), 1.8, true)
+		var flick: float = 0.6 + 0.4 * sin(_time * 18.0)
+		ci.draw_circle(bp + Vector2(-6.0, -6.0), 4.0 * flick, Color(1.0, 0.42, 0.08, 0.82))
+		var red_a: float = 0.25 + 0.75 * maxf(0.0, sin(_time * 11.0))
+		var red_b: float = 0.25 + 0.75 * maxf(0.0, sin(_time * 11.0 + PI))
+		ci.draw_circle(bp + Vector2(-15, -32), 7.5, Color(1.0, 0.16, 0.14, 0.34 * red_a))
+		ci.draw_circle(bp + Vector2(-15, -32), 3.6, Color(1.0, 0.24, 0.20, red_a))
+		ci.draw_circle(bp + Vector2(-15, 32), 7.5, Color(1.0, 0.16, 0.14, 0.34 * red_b))
+		ci.draw_circle(bp + Vector2(-15, 32), 3.6, Color(1.0, 0.24, 0.20, red_b))
 
 func _draw_spawn_markers(ci: Node2D) -> void:
 	var spawns: Array = map_data["spawn_positions"]
@@ -1983,6 +2043,14 @@ func _draw_santa_workshop_dynamic(ci: Node2D) -> void:
 		var lc: Color = lights[i % lights.size()]
 		var tw: float = 0.55 + 0.45 * sin(_time * 6.0 + float(i))
 		ci.draw_circle(Vector2(bp.x - 24.0, ly), 2.4, Color(lc.r, lc.g, lc.b, tw))
+
+	if _hq_integrity < 0.75:
+		ci.draw_circle(bp + Vector2(-4.0, -8.0), 9.0, Color(0.06, 0.05, 0.05, 0.48))
+		if _hq_integrity < 0.40:
+			var red_p: float = 0.3 + 0.7 * maxf(0.0, sin(_time * 11.0))
+			ci.draw_circle(bp + Vector2(12.0, 10.0), 10.0, Color(0.05, 0.04, 0.04, 0.62))
+			ci.draw_circle(bp + Vector2(-18.0, -36.0), 5.5, Color(1.0, 0.20, 0.16, 0.85 * red_p))
+			ci.draw_circle(bp + Vector2(-18.0, 36.0), 5.5, Color(1.0, 0.20, 0.16, 0.85 * red_p))
 
 func _draw_christmas_props() -> void:
 	# 1. Static Lantern Posts (pulsing halos draw in _draw_christmas_dynamic)

@@ -38,6 +38,8 @@ func _default_stats() -> Dictionary:
 		"all_seven_turrets_achieved": false,
 		"best_rank_ever": 0,
 		"defeats": 0,
+		"directive_wins": 0,
+		"max_directives_at_once": 0,
 	}
 
 func _default_data() -> Dictionary:
@@ -55,6 +57,9 @@ func _default_data() -> Dictionary:
 		"medals": [],
 		"profile": {
 			"general_avatar": "male",
+		},
+		"graphics": {
+			"quality": "auto",
 		},
 	}
 
@@ -103,6 +108,9 @@ func load_save() -> void:
 	if loaded.has("profile") and loaded["profile"] is Dictionary:
 		var av := String((loaded["profile"] as Dictionary).get("general_avatar", "male"))
 		data["profile"]["general_avatar"] = "female" if av == "female" else "male"
+	if loaded.has("graphics") and loaded["graphics"] is Dictionary:
+		var gq := String((loaded["graphics"] as Dictionary).get("quality", "auto"))
+		data["graphics"]["quality"] = gq if gq in ["auto", "high", "balanced"] else "auto"
 
 func save() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -144,6 +152,7 @@ func record_sector_victory(map_id: String, diff_idx: int, eval_res: Dictionary) 
 	var new_worth: int = int(eval_res.get("net_worth", 0))
 	var new_title: String = String(eval_res.get("rank_title", "Private"))
 	var new_medal: String = String(eval_res.get("medal_id", "BRONZE"))
+	var new_dir_cnt: int = int(eval_res.get("directives_count", 0))
 
 	if prev.is_empty():
 		is_new_best = true
@@ -155,6 +164,7 @@ func record_sector_victory(map_id: String, diff_idx: int, eval_res: Dictionary) 
 			"best_medal": new_medal,
 			"best_pct": snappedf(new_pct, 0.1),
 			"best_net_worth": new_worth,
+			"best_directives": new_dir_cnt,
 		}
 	else:
 		var rec: Dictionary = prev.duplicate()
@@ -170,6 +180,9 @@ func record_sector_victory(map_id: String, diff_idx: int, eval_res: Dictionary) 
 			is_new_best = true
 		if new_worth > int(rec.get("best_net_worth", 0)):
 			rec["best_net_worth"] = new_worth
+		if new_dir_cnt > int(rec.get("best_directives", 0)):
+			rec["best_directives"] = new_dir_cnt
+			is_new_best = true
 		sectors[map_id] = rec
 
 	save()
@@ -212,6 +225,17 @@ func set_general_avatar(style: String) -> void:
 	if not data.has("profile") or not (data["profile"] is Dictionary):
 		data["profile"] = {}
 	data["profile"]["general_avatar"] = "female" if style == "female" else "male"
+	save()
+
+func get_graphics_quality() -> String:
+	var g: Dictionary = data.get("graphics", {})
+	var q: String = String(g.get("quality", "auto"))
+	return q if q in ["auto", "high", "balanced"] else "auto"
+
+func set_graphics_quality(mode: String) -> void:
+	if not data.has("graphics") or not (data["graphics"] is Dictionary):
+		data["graphics"] = {}
+	data["graphics"]["quality"] = mode if mode in ["auto", "high", "balanced"] else "auto"
 	save()
 
 func reset_campaign_progress() -> void:

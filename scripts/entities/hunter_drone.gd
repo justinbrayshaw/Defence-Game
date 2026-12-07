@@ -48,6 +48,10 @@ func setup(params: Dictionary) -> void:
 	z_index = 42
 	queue_redraw()
 
+func update_combat_stats(new_fire_rate: float, new_speed: float) -> void:
+	fire_rate = new_fire_rate
+	speed = new_speed
+
 func force_self_destruct() -> void:
 	if _done:
 		return
@@ -126,7 +130,7 @@ func _fire_burst() -> void:
 	if _sfx != null:
 		_sfx.play("drone_fire", -7.5, 0.14, 0.065)
 
-	target_enemy.take_damage(damage, armor_pierce, killer, 1.0)
+	target_enemy.take_damage(damage, armor_pierce, killer, 1.0, "drone")
 
 func _draw() -> void:
 	var use_aa: bool = not _is_mobile_perf

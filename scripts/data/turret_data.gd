@@ -27,6 +27,16 @@ const TARGET_MODE_NAMES: Dictionary = {
 
 const SELL_REFUND_RATIO: float = 0.72
 
+const VETERAN_TIERS: Array[Dictionary] = [
+	{"kills": 0,  "title": "",          "rof_mult": 1.00, "range_mult": 1.00, "rearm_mult": 1.00, "cryo_dur_bonus": 0.0,  "summary": ""},
+	{"kills": 15, "title": "DECORATED", "rof_mult": 1.04, "range_mult": 1.03, "rearm_mult": 0.94, "cryo_dur_bonus": 0.15, "summary": "+4% ROF • +3% RNG"},
+	{"kills": 35, "title": "TENURED",   "rof_mult": 1.08, "range_mult": 1.06, "rearm_mult": 0.88, "cryo_dur_bonus": 0.30, "summary": "+8% ROF • +6% RNG"},
+	{"kills": 60, "title": "EMERITUS",  "rof_mult": 1.12, "range_mult": 1.10, "rearm_mult": 0.82, "cryo_dur_bonus": 0.50, "summary": "+12% ROF • +10% RNG"},
+]
+
+static func get_veteran_bonuses(tier: int) -> Dictionary:
+	return VETERAN_TIERS[clampi(tier, 0, VETERAN_TIERS.size() - 1)]
+
 static func get_config(type: TurretType) -> Dictionary:
 	match type:
 		TurretType.VULCAN:

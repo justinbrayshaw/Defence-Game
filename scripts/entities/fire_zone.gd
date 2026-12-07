@@ -111,7 +111,7 @@ func _apply_burn_tick() -> void:
 			continue
 		var reach: float = radius + e.hit_radius
 		if position.distance_squared_to(e.position) <= reach * reach:
-			e.take_damage(tick_dmg, armor_pierce, killer, 1.0)
+			e.take_damage(tick_dmg, armor_pierce, killer, 1.0, "mlrs")
 
 func _draw() -> void:
 	var life_frac: float = clampf(1.0 - (_age / maxf(0.1, duration)), 0.0, 1.0)

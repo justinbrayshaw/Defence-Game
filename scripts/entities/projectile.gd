@@ -2,7 +2,9 @@ class_name Projectile
 extends Node2D
 
 var turret_type: TurretData.TurretType = TurretData.TurretType.VULCAN
+var turret_level: int = 0
 var source_turret: Node = null
+var source_id: String = ""
 var target_enemy: Enemy = null
 var target_pos: Vector2 = Vector2.ZERO
 var velocity: Vector2 = Vector2.ZERO
@@ -35,7 +37,9 @@ var _start_dist: float = 1.0
 
 func setup(params: Dictionary) -> void:
 	turret_type = params["turret_type"]
+	turret_level = int(params.get("level", 0))
 	source_turret = params["source_turret"]
+	source_id = String(TurretData.get_config(turret_type).get("id", ""))
 	target_enemy = params["target_enemy"]
 	position = params["start_pos"]
 	target_pos = params["target_pos"]
@@ -155,14 +159,14 @@ func _detonate() -> void:
 				var dmg := damage * falloff
 				if e.is_air:
 					dmg *= air_bonus
-				e.take_damage(dmg, armor_pierce, killer)
+				e.take_damage(dmg, armor_pierce, killer, 1.0, source_id)
 				if slow_amount > 0.0:
 					e.apply_slow(slow_amount, slow_duration)
 				hit_air_or_ground = true
 	else:
 		if target_enemy != null and is_instance_valid(target_enemy) and target_enemy.alive:
 			var dmg := damage * (air_bonus if target_enemy.is_air else 1.0)
-			target_enemy.take_damage(dmg, armor_pierce, killer)
+			target_enemy.take_damage(dmg, armor_pierce, killer, 1.0, source_id)
 			if slow_amount > 0.0:
 				target_enemy.apply_slow(slow_amount, slow_duration)
 			hit_air_or_ground = true
@@ -175,6 +179,8 @@ func _detonate() -> void:
 		TurretData.TurretType.CANNON:
 			if _fx != null:
 				_fx.spawn_explosion(position, maxf(36.0, splash_radius * 0.72), true)
+				if turret_level >= 3:
+					_fx.spawn_shockwave(position, 12.0, 105.0, 0.24, 0.007)
 			if _decals != null:
 				_decals.add_crater(position, clampf(splash_radius * 0.28, 12.0, 26.0))
 			if _sfx != null:
