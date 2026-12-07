@@ -6,13 +6,13 @@ A tactical military tower defense game featuring **16 campaign sectors**, **7 mo
 
 ---
 
-## Play Now (No Download Needed)
+## Play Now
 
-### 👉 **[Launch S.A.W.P. in Your Browser](https://justinbrayshaw.github.io/Defence-Game/)**
+- **🎮 Main Storefront & Downloads (`itch.io`):** **[jmbr99.itch.io/sawp](https://jmbr99.itch.io/sawp)** — Play in browser, or grab the **Windows (`SAWP.exe`)** Ultra-Graphics build and **Android (`SAWP-arm64.apk`)** native build.
+- **📱 Fullscreen Web App / iPad & iPhone PWA:** **[justinbrayshaw.github.io/Defence-Game](https://justinbrayshaw.github.io/Defence-Game/)** — Zero-chrome fullscreen canvas (ideal for Safari *Share → Add to Home Screen*).
+- **🧊 Interactive 3D Ordnance & Threat Dossier:** **[justinbrayshaw.github.io/Defence-Game/armory](https://justinbrayshaw.github.io/Defence-Game/armory/)** — Orbit & inspect 3D models of weapon platforms and hostile units.
 
-Works on **iPad, iPhone, Android tablets & phones, Windows PCs, and Macs** — just click the link above and play.
-
-> **Saving your progress:** Your cleared sectors, medals, high ranks, and audio settings save automatically on your device. Just avoid **Private / Incognito** browsing mode so your browser keeps your save data.
+> **Saving & Transferring Progress:** Your cleared sectors, medals, ranks, and settings save automatically on your device (avoid **Private / Incognito** browsing so your browser keeps your save). Moving between Browser, Windows, and Android? Open **Settings → Export Dossier** on the Mission Briefing screen to copy your portable `SAWP1-...` save code, then paste it into **Import Dossier** on any other device.
 
 ---
 
@@ -34,22 +34,20 @@ You have two easy options:
   1. Open **[justinbrayshaw.github.io/Defence-Game](https://justinbrayshaw.github.io/Defence-Game/)** in **Chrome**.
   2. Hold your device **sideways (landscape)**.
   3. *(Optional fullscreen app icon)* Tap the **three dots (`⋮`)** in the top-right corner of Chrome → **Add to Home screen** → **Install** (or **Add**).
-- **Option B — Native Android App (Best performance & works offline):**
-  1. Open the **[Releases page](https://github.com/justinbrayshaw/Defence-Game/releases/latest)** on your Android device.
-  2. Under **Assets**, tap **`SAWP-arm64.apk`** to download it.
-  3. Open the downloaded file (from your notification bar or **Files → Downloads**).
-  4. If Android says your browser isn't allowed to install apps, tap **Settings**, turn on **Allow from this source**, go back, and tap **Install**.
-  5. Launch **S.A.W.P.** from your app drawer. *(Note: browser saves and APK saves are stored separately.)*
+- **Option B — Native Android App (Best performance, offline play & `HIGH` graphics headroom):**
+  1. Download **`SAWP-arm64.apk`** from **[jmbr99.itch.io/sawp](https://jmbr99.itch.io/sawp)**.
+  2. Open the downloaded file (from your notification bar or **Files → Downloads**).
+  3. If Android says your browser isn't allowed to install apps, tap **Settings**, turn on **Allow from this source**, go back, and tap **Install**.
+  4. Launch **S.A.W.P.** from your app drawer. *(Transfer existing browser saves anytime via **Settings → Export / Import Dossier**.)*
 
 ### Windows PC
-- **Option A — Play in Your Browser (Easiest, recommended):**
-  1. Open **[justinbrayshaw.github.io/Defence-Game](https://justinbrayshaw.github.io/Defence-Game/)** in **Edge, Chrome, or Firefox**.
+- **Option A — Play in Your Browser (Instant, no download):**
+  1. Play on **[jmbr99.itch.io/sawp](https://jmbr99.itch.io/sawp)** or fullscreen at **[justinbrayshaw.github.io/Defence-Game](https://justinbrayshaw.github.io/Defence-Game/)** in **Edge, Chrome, or Firefox**.
   2. Press **`F11`** if you want fullscreen. You get full mouse + keyboard controls immediately.
-- **Option B — Offline Windows Download *(if available on Releases)*:**
-  1. Go to the **[Releases page](https://github.com/justinbrayshaw/Defence-Game/releases/latest)** and download the Windows **`.zip`** file under **Assets**.
-  2. Right-click the downloaded `.zip` file → **Extract All…** → **Extract**.
-  3. Open the extracted folder and double-click **`SAWP.exe`**.
-  4. If Windows Defender SmartScreen shows *"Windows protected your PC"* (normal for indie games without a paid Microsoft certificate), click **More info** → **Run anyway**.
+- **Option B — Native Windows Build (`SAWP.exe` — Highest Visual Spec):**
+  1. Download **`SAWP.exe`** from **[jmbr99.itch.io/sawp](https://jmbr99.itch.io/sawp)** for full-resolution desktop terrain shaders, blast shockwaves, flying shell casings, maximum particles, and lowest audio latency.
+  2. Double-click **`SAWP.exe`** to play.
+  3. If Windows Defender SmartScreen shows *"Windows protected your PC"* (normal for independent unsigned indie builds), click **More info** → **Run anyway**.
 
 ### Mac
 - **Play in Your Browser (Easiest, recommended):**
