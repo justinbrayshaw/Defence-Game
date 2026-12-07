@@ -353,6 +353,8 @@ func _connect_hud() -> void:
 	_hud.graphics_quality_changed.connect(_on_graphics_quality_changed)
 	_hud.avatar_style_changed.connect(_on_avatar_style_changed)
 	_hud.reset_save_requested.connect(_on_reset_save_requested)
+	_hud.dossier_export_requested.connect(_on_dossier_export_requested)
+	_hud.dossier_import_requested.connect(_on_dossier_import_requested)
 	_hud.restart_requested.connect(_on_restart_requested)
 	_hud.replay_sector_requested.connect(_on_replay_sector_requested)
 	_hud.upgrade_requested.connect(_on_upgrade_selected)
@@ -1896,6 +1898,26 @@ func _on_reset_save_requested() -> void:
 	_save.reset_campaign_progress()
 	_hud.set_sector_records(_save.get_all_sector_records())
 	_hud.set_medals_data(_save.get_unlocked_medals(), _save.get_stats(), _save.get_all_sector_records())
+
+func _on_dossier_export_requested() -> void:
+	_sfx.play("ui_click")
+	_flush_play_time()
+	var code: String = _save.export_dossier_code()
+	_hud.show_exported_dossier(code)
+
+func _on_dossier_import_requested(code: String) -> void:
+	var res: Dictionary = _save.import_dossier_code(code)
+	if bool(res.get("ok", false)):
+		_sfx.play("upgrade", 1.35, 0.02, 0.05)
+		_apply_saved_audio_settings()
+		_apply_saved_graphics_settings()
+		_hud.set_general_avatar(_save.get_general_avatar())
+		_hud.set_sector_records(_save.get_all_sector_records())
+		_hud.set_medals_data(_save.get_unlocked_medals(), _save.get_stats(), _save.get_all_sector_records())
+		_hud.show_dossier_status("DOSSIER RESTORED: %d sectors cleared, %d medals unlocked!" % [int(res.get("sectors", 0)), int(res.get("medals", 0))], true)
+	else:
+		_sfx.play("ui_click")
+		_hud.show_dossier_status("IMPORT FAILED: %s" % String(res.get("error", "Invalid code.")), false)
 
 func _has_all_seven_turret_types() -> bool:
 	var seen: Dictionary = {}

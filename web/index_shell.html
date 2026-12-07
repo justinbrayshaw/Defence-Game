@@ -276,6 +276,46 @@ html, body {
 		return `${l},${t},${r},${b},${window.innerWidth || 0},${window.innerHeight || 0}`;
 	};
 
+	// Dossier save code clipboard helpers (works cleanly on Safari & cross-origin itch.io iframes)
+	window.SAWP_copyDossier = function (code) {
+		try {
+			const ta = document.createElement('textarea');
+			ta.value = String(code || '');
+			ta.setAttribute('readonly', '');
+			ta.style.position = 'fixed';
+			ta.style.top = '-9999px';
+			ta.style.left = '-9999px';
+			document.body.appendChild(ta);
+			ta.select();
+			ta.setSelectionRange(0, ta.value.length);
+			const ok = document.execCommand('copy');
+			document.body.removeChild(ta);
+			if (ok) {
+				return 'copied';
+			}
+		} catch (_) {}
+		try {
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(String(code || '')).catch(function () {});
+				return 'copied';
+			}
+		} catch (_) {}
+		try {
+			window.prompt('Copy your S.A.W.P. Dossier Backup Code (Ctrl+C / Cmd+C):', String(code || ''));
+			return 'prompt';
+		} catch (_) {}
+		return 'failed';
+	};
+
+	window.SAWP_promptDossier = function () {
+		try {
+			const res = window.prompt('Paste your SAWP1-... Dossier Backup Code:', '');
+			return res === null ? '' : String(res);
+		} catch (_) {
+			return '';
+		}
+	};
+
 	// Portrait overlay dismiss button
 	const dismissBtn = document.getElementById('rotate-dismiss');
 	if (dismissBtn) {

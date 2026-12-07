@@ -3,6 +3,8 @@ extends RefCounted
 
 const SAVE_PATH: String = "user://save.json"
 const SAVE_VERSION: int = 1
+const DOSSIER_PREFIX: String = "SAWP1-"
+const DOSSIER_MAX_BYTES: int = 262144
 
 var data: Dictionary = {}
 
@@ -75,7 +77,10 @@ func load_save() -> void:
 	var parsed: Variant = JSON.parse_string(txt)
 	if not (parsed is Dictionary):
 		return
-	var loaded: Dictionary = parsed
+	_apply_loaded_dict(parsed as Dictionary)
+
+func _apply_loaded_dict(loaded: Dictionary) -> void:
+	data = _default_data()
 	if loaded.has("audio") and loaded["audio"] is Dictionary:
 		var a: Dictionary = loaded["audio"]
 		data["audio"]["master_muted"] = bool(a.get("master_muted", false))
@@ -243,3 +248,58 @@ func reset_campaign_progress() -> void:
 	data["stats"] = _default_stats()
 	data["medals"] = []
 	save()
+
+static func _crc32_hex(bytes: PackedByteArray) -> String:
+	var crc: int = 0xFFFFFFFF
+	for b in bytes:
+		crc = crc ^ int(b)
+		for _i in range(8):
+			if (crc & 1) != 0:
+				crc = ((crc >> 1) & 0x7FFFFFFF) ^ 0xEDB88320
+			else:
+				crc = (crc >> 1) & 0x7FFFFFFF
+	var final_crc: int = (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF
+	return "%08X" % final_crc
+
+func export_dossier_code() -> String:
+	var json_str: String = JSON.stringify(data)
+	var raw_bytes: PackedByteArray = json_str.to_utf8_buffer()
+	var crc_hex: String = _crc32_hex(raw_bytes)
+	var compressed: PackedByteArray = raw_bytes.compress(FileAccess.COMPRESSION_DEFLATE)
+	var b64: String = Marshalls.raw_to_base64(compressed)
+	return "%s%s-%s" % [DOSSIER_PREFIX, crc_hex, b64]
+
+func import_dossier_code(raw_code: String) -> Dictionary:
+	var cleaned: String = raw_code.strip_edges()
+	cleaned = cleaned.replace("\r", "").replace("\n", "").replace(" ", "").replace("\t", "")
+	if cleaned.is_empty():
+		return {"ok": false, "error": "No dossier code provided."}
+	if not cleaned.begins_with(DOSSIER_PREFIX):
+		return {"ok": false, "error": "Invalid format (must start with SAWP1-)."}
+	var body: String = cleaned.substr(DOSSIER_PREFIX.length())
+	var sep_idx: int = body.find("-")
+	if sep_idx != 8 or sep_idx >= body.length() - 1:
+		return {"ok": false, "error": "Corrupted dossier header or checksum."}
+	var expected_crc: String = body.substr(0, 8).to_upper()
+	var b64_payload: String = body.substr(sep_idx + 1)
+	var compressed: PackedByteArray = Marshalls.base64_to_raw(b64_payload)
+	if compressed.is_empty():
+		return {"ok": false, "error": "Could not decode dossier Base64 data."}
+	var raw_bytes: PackedByteArray = compressed.decompress_dynamic(DOSSIER_MAX_BYTES, FileAccess.COMPRESSION_DEFLATE)
+	if raw_bytes.is_empty():
+		return {"ok": false, "error": "Failed to decompress dossier payload."}
+	var actual_crc: String = _crc32_hex(raw_bytes)
+	if actual_crc != expected_crc:
+		return {"ok": false, "error": "Checksum mismatch (code may be incomplete)."}
+	var json_str: String = raw_bytes.get_string_from_utf8()
+	var parsed: Variant = JSON.parse_string(json_str)
+	if not (parsed is Dictionary):
+		return {"ok": false, "error": "Invalid dossier JSON structure."}
+	var d: Dictionary = parsed as Dictionary
+	if not d.has("sectors") and not d.has("stats") and not d.has("medals"):
+		return {"ok": false, "error": "Dossier contains no campaign data."}
+	_apply_loaded_dict(d)
+	save()
+	var sec_cnt: int = (data["sectors"] as Dictionary).size()
+	var med_cnt: int = (data["medals"] as Array).size()
+	return {"ok": true, "sectors": sec_cnt, "medals": med_cnt}

@@ -17,6 +17,8 @@ signal audio_settings_changed(master_muted: bool, sfx_volume: float, sfx_muted: 
 signal graphics_quality_changed(mode: String)
 signal avatar_style_changed(style: String)
 signal reset_save_requested()
+signal dossier_export_requested()
+signal dossier_import_requested(code: String)
 signal restart_requested()
 signal replay_sector_requested()
 signal upgrade_requested()
@@ -118,6 +120,9 @@ var _pause_medals_btn: Button
 var _pause_restart_btn: Button
 var _pause_briefing_btn: Button
 var _audio_overlay: ColorRect
+var _dossier_input: LineEdit
+var _dossier_status_lbl: Label
+var _last_exported_dossier: String = ""
 var _medals_close_btn: Button
 var _about_close_btn: Button
 var _menu_controls_lbl: Label
@@ -1268,15 +1273,73 @@ func _build_audio_overlay() -> void:
 	_audio_overlay.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(442, 246)
-	card.add_theme_stylebox_override("panel", _make_box(COL_BG_DARK, COL_AMBER, 6, 2, 24, 20))
+	card.custom_minimum_size = Vector2(468, 372)
+	card.add_theme_stylebox_override("panel", _make_box(COL_BG_DARK, COL_AMBER, 6, 2, 24, 18))
 	center.add_child(card)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 11)
+	vbox.add_theme_constant_override("separation", 10)
 	card.add_child(vbox)
 
 	_build_audio_controls(vbox)
+
+	vbox.add_child(HSeparator.new())
+
+	var dos_title := Label.new()
+	dos_title.text = "DOSSIER BACKUP  (CROSS-DEVICE SAVE)"
+	dos_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dos_title.add_theme_font_size_override("font_size", 12)
+	dos_title.add_theme_color_override("font_color", COL_AMBER)
+	vbox.add_child(dos_title)
+
+	var dos_hint := Label.new()
+	dos_hint.text = "Transfer sectors, ranks & medals between Web, Windows & Android."
+	dos_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dos_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dos_hint.add_theme_font_size_override("font_size", 11)
+	dos_hint.add_theme_color_override("font_color", COL_MUTED)
+	vbox.add_child(dos_hint)
+
+	_dossier_input = LineEdit.new()
+	_dossier_input.placeholder_text = "SAWP1-... paste code here, or press EXPORT / IMPORT"
+	_dossier_input.custom_minimum_size = Vector2(0, 32)
+	_dossier_input.add_theme_font_size_override("font_size", 11)
+	_dossier_input.add_theme_color_override("font_color", COL_TEXT)
+	_dossier_input.add_theme_color_override("font_placeholder_color", COL_MUTED)
+	_dossier_input.add_theme_stylebox_override("normal", _make_box(Color(0.05, 0.07, 0.06, 0.96), COL_BORDER, 4, 1, 8, 4))
+	_dossier_input.add_theme_stylebox_override("focus", _make_box(Color(0.06, 0.09, 0.07, 0.98), COL_AMBER, 4, 1, 8, 4))
+	vbox.add_child(_dossier_input)
+
+	var dos_row := HBoxContainer.new()
+	dos_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(dos_row)
+
+	var exp_btn := Button.new()
+	exp_btn.text = "EXPORT DOSSIER"
+	exp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	exp_btn.custom_minimum_size = Vector2(0, 34)
+	exp_btn.add_theme_font_size_override("font_size", 12)
+	_style_button(exp_btn, COL_AMBER, Color(0.18, 0.15, 0.09, 0.96))
+	exp_btn.pressed.connect(func(): dossier_export_requested.emit())
+	dos_row.add_child(exp_btn)
+
+	var imp_btn := Button.new()
+	imp_btn.text = "IMPORT DOSSIER"
+	imp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	imp_btn.custom_minimum_size = Vector2(0, 34)
+	imp_btn.add_theme_font_size_override("font_size", 12)
+	_style_button(imp_btn, Color(0.36, 0.78, 0.96), Color(0.09, 0.17, 0.22, 0.96))
+	imp_btn.pressed.connect(_on_dossier_import_clicked)
+	dos_row.add_child(imp_btn)
+
+	_dossier_status_lbl = Label.new()
+	_dossier_status_lbl.text = ""
+	_dossier_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dossier_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dossier_status_lbl.custom_minimum_size = Vector2(0, 18)
+	_dossier_status_lbl.add_theme_font_size_override("font_size", 11)
+	_dossier_status_lbl.add_theme_color_override("font_color", COL_MUTED)
+	vbox.add_child(_dossier_status_lbl)
 
 	var close_btn := Button.new()
 	close_btn.text = "CLOSE"
@@ -1285,6 +1348,54 @@ func _build_audio_overlay() -> void:
 	_style_button(close_btn, COL_GREEN, Color(0.11, 0.24, 0.13, 0.98))
 	close_btn.pressed.connect(func(): _audio_overlay.visible = false)
 	vbox.add_child(close_btn)
+
+func _on_dossier_import_clicked() -> void:
+	var raw: String = _dossier_input.text.strip_edges() if _dossier_input != null else ""
+	if raw.is_empty() or raw == _last_exported_dossier:
+		if OS.has_feature("web"):
+			var prompted: Variant = JavaScriptBridge.eval("window.SAWP_promptDossier ? window.SAWP_promptDossier() : ''", true)
+			if prompted is String and not String(prompted).strip_edges().is_empty():
+				raw = String(prompted).strip_edges()
+				if _dossier_input != null:
+					_dossier_input.text = raw
+		else:
+			var clip: String = DisplayServer.clipboard_get().strip_edges()
+			if clip.begins_with(SaveManager.DOSSIER_PREFIX):
+				raw = clip
+				if _dossier_input != null:
+					_dossier_input.text = raw
+	if raw.is_empty():
+		show_dossier_status("Paste a SAWP1-... code into the box or clipboard first.", false)
+		return
+	dossier_import_requested.emit(raw)
+
+func show_exported_dossier(code: String) -> void:
+	_last_exported_dossier = code
+	if _dossier_input != null:
+		_dossier_input.text = code
+		_dossier_input.select_all()
+	var copied_ok: bool = false
+	if OS.has_feature("web"):
+		var js_arg: String = JSON.stringify(code)
+		var res: Variant = JavaScriptBridge.eval("window.SAWP_copyDossier ? window.SAWP_copyDossier(%s) : 'failed'" % js_arg, true)
+		var res_s: String = String(res)
+		copied_ok = (res_s == "copied" or res_s == "prompt")
+		if res_s == "prompt":
+			show_dossier_status("Dossier ready (%d chars) — copy from prompt or box above." % code.length(), true)
+			return
+	else:
+		DisplayServer.clipboard_set(code)
+		copied_ok = true
+	if copied_ok:
+		show_dossier_status("COPIED TO CLIPBOARD! (%d chars) — Save it somewhere safe." % code.length(), true)
+	else:
+		show_dossier_status("Dossier generated (%d chars) — select & copy from the box above." % code.length(), true)
+
+func show_dossier_status(msg: String, is_ok: bool) -> void:
+	if _dossier_status_lbl == null:
+		return
+	_dossier_status_lbl.text = msg
+	_dossier_status_lbl.add_theme_color_override("font_color", COL_GREEN if is_ok else COL_RED)
 
 func is_audio_overlay_visible() -> bool:
 	return _audio_overlay != null and _audio_overlay.visible
@@ -2121,6 +2232,11 @@ func _build_menu_overlay() -> void:
 	_style_button(audio_btn, COL_BORDER, Color(0.11, 0.14, 0.12, 0.95), 8, 2)
 	audio_btn.pressed.connect(func():
 		_sync_audio_ui_controls()
+		_last_exported_dossier = ""
+		if _dossier_input != null:
+			_dossier_input.text = ""
+		if _dossier_status_lbl != null:
+			_dossier_status_lbl.text = ""
 		_audio_overlay.visible = true
 	)
 	sector_header.add_child(audio_btn)
