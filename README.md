@@ -2,7 +2,7 @@
 
 *(Short title: **S.A.W.P.**)*
 
-A tactical military tower defense game featuring **16 campaign sectors**, **7 modern weapon systems**, **9 enemy classes**, a pompous marching-band soundtrack, radio voice callouts, 50 escalating military ranks, and 36 career medals — playable directly in your web browser or as a fullscreen app on tablets and phones.
+A tactical military tower defense game featuring **48 campaign sectors across 6 theatres**, **7 modern weapon systems**, **9 enemy classes**, **6 Parliamentary Directives**, a pompous marching-band soundtrack, radio voice callouts, 50 escalating military ranks, and 36 career medals — playable directly in your web browser or as a fullscreen app on tablets and phones.
 
 ---
 
@@ -83,8 +83,18 @@ You have two easy options:
 
 ## What's Inside the Game
 
-### Campaign — 16 Sectors + 1 Secret Seasonal Mission
-Two full pages of handcrafted sectors across Earth and off-world biomes, with procedural 3D-shaded terrain and animated rivers, lava, ocean, and plasma:
+### Campaign — 48 Sectors Across 6 Theatres + 1 Secret Seasonal Mission
+Six full pages of handcrafted sectors spanning Earth, extreme frontiers, orbital colonies, and hostile exoplanets — with procedural 3D-shaded terrain, dynamic lighting, blast shockwaves, biome weather, and animated rivers, lava, ocean, and plasma:
+
+- **Page 1 — Earth Theater (Sectors 01–08 • 15–22 Waves):** *Iron Valley, Scorched Wadi, Frostline Pass, Granite Gorge, Town of Ironbourne, Cotswold Vale, Whisperwood Forest, The Australian Outback*
+- **Page 2 — Extreme & Off-World (Sectors 09–16 • 23–30 Waves):** *Pacific Coral Atoll, Obsidian Caldera, Cypress Bayou Delta, Neo-Tokyo 2099, Sea of Tranquility (Moon), Mars: Olympus Rift, Europa Ice Shell, Xenon Prime*
+- **Page 3 — Continental Campaign (Sectors 17–24 • 19–23 Waves):** *Valkyrie Ridge, Sirocco Crossing, Boreal Citadel, Anvil Crag, Port Severn, Pendle Moors, Blackwood Hollow, Kimberley Run*
+- **Page 4 — Extreme Frontiers (Sectors 25–32 • 23–27 Waves):** *Emerald Lagoon, Sulfur Trench, Deadwater Reach, Kowloon Sector 9, Vortex Glacier, Scorpion Mesa, Blackmire Stronghold, Neo-Osaka Ring*
+- **Page 5 — Orbital & Planetary Siege (Sectors 33–40 • 26–30 Waves):** *Tycho Impact Rim (Moon), Valles Marineris (Mars), Europa Trench, Xenon Citadel, Mare Imbrium (Moon), Tharsis Plateau (Mars), Subsurface Rig 7 (Europa), Io: Caldera Spine*
+- **Page 6 — Sovereign Endgame (Sectors 41–48 • 28–34 Waves):** *Sovereign Pass, Titan's Spine, New Ironbourne, Sovereign Shires, Ironwood Sanctum, Nullarbor Line, Coral Fortress, Sovereign Omega (34-Wave Grand Finale)*
+
+<details>
+<summary><strong>View Full 48-Sector Campaign Directory</strong></summary>
 
 **Page 1 — Earth Theater**
 1. **Sector 01 — Iron Valley** *(Alpine • 1 Lane • 15 Waves)*
@@ -105,6 +115,48 @@ Two full pages of handcrafted sectors across Earth and off-world biomes, with pr
 14. **Sector 14 — Mars: Olympus Rift** *(Mars • Canyon Fork • 28 Waves)*
 15. **Sector 15 — Europa Ice Shell** *(Europa • South→North • 29 Waves)*
 16. **Sector 16 — Xenon Prime** *(Alien Exoplanet • 3-Front Final • 30 Waves)*
+
+**Page 3 — Continental Campaign**
+17. **Sector 17 — Valkyrie Ridge** *(Alpine • 1 Lane • 19 Waves)*
+18. **Sector 18 — Sirocco Crossing** *(Desert • Diamond • 20 Waves)*
+19. **Sector 19 — Boreal Citadel** *(Tundra • East→West • 20 Waves)*
+20. **Sector 20 — Anvil Crag** *(Mountain • Pinch • 21 Waves)*
+21. **Sector 21 — Port Severn** *(Town • Dockyards • 21 Waves)*
+22. **Sector 22 — Pendle Moors** *(Countryside • X-Lanes • 22 Waves)*
+23. **Sector 23 — Blackwood Hollow** *(Forest • 3-Front Core • 22 Waves)*
+24. **Sector 24 — Kimberley Run** *(Outback • South→North • 23 Waves)*
+
+**Page 4 — Extreme Frontiers**
+25. **Sector 25 — Emerald Lagoon** *(Tropical • Twin Isles • 23 Waves)*
+26. **Sector 26 — Sulfur Trench** *(Volcanic • 3-Bridge S • 24 Waves)*
+27. **Sector 27 — Deadwater Reach** *(Swamp • X-Crossing • 24 Waves)*
+28. **Sector 28 — Kowloon Sector 9** *(Cyberpunk • 3-Lane Grid • 25 Waves)*
+29. **Sector 29 — Vortex Glacier** *(Tundra • 3-Front East→West • 25 Waves)*
+30. **Sector 30 — Scorpion Mesa** *(Desert • Spiral • 26 Waves)*
+31. **Sector 31 — Blackmire Stronghold** *(Swamp • North→South 3-Lane • 26 Waves)*
+32. **Sector 32 — Neo-Osaka Ring** *(Cyberpunk • East→West Canal • 27 Waves)*
+
+**Page 5 — Orbital & Planetary Siege**
+33. **Sector 33 — Tycho Impact Rim** *(The Moon • 3 Lanes • 26 Waves)*
+34. **Sector 34 — Valles Marineris** *(Mars • East→West • 27 Waves)*
+35. **Sector 35 — Europa Trench** *(Europa • X-Fissure • 27 Waves)*
+36. **Sector 36 — Xenon Citadel** *(Alien • 3-Span Loop • 28 Waves)*
+37. **Sector 37 — Mare Imbrium** *(The Moon • North→South 3-Lane • 28 Waves)*
+38. **Sector 38 — Tharsis Plateau** *(Mars • 3-Front Fork • 29 Waves)*
+39. **Sector 39 — Subsurface Rig 7** *(Europa • 3-Corner • 29 Waves)*
+40. **Sector 40 — Io: Caldera Spine** *(Volcanic • North→South 3-Lane • 30 Waves)*
+
+**Page 6 — Sovereign Endgame**
+41. **Sector 41 — Sovereign Pass** *(Alpine • 3-Lane Siege • 28 Waves)*
+42. **Sector 42 — Titan's Spine** *(Mountain • Switchback • 29 Waves)*
+43. **Sector 43 — New Ironbourne** *(Town • South→North 3-Lane • 29 Waves)*
+44. **Sector 44 — Sovereign Shires** *(Countryside • 3 Lanes • 30 Waves)*
+45. **Sector 45 — Ironwood Sanctum** *(Forest • 3-Front • 30 Waves)*
+46. **Sector 46 — Nullarbor Line** *(Outback • East→West 3-Lane • 31 Waves)*
+47. **Sector 47 — Coral Fortress** *(Tropical • 3-Way Atoll • 32 Waves)*
+48. **Sector 48 — Sovereign Omega** *(Alien • 34-Wave Grand Finale • 34 Waves)*
+
+</details>
 
 **Secret Seasonal Mission (`Nov 20 – Jan 6`)**
 - **Operation Tinsel Storm — Santa's North Pole** *(Christmas Special • 12 Waves)*: Aurora Borealis snowscape, candy-cane cobblestone roads, Santa's Workshop, decorated trees, and festive clockwork toy skins for every enemy class. Triggers rarely during the holiday season, or anytime year-round by **tapping the game title 5 times** on the briefing screen (or typing `HOHOHO`, `XMAS`, or `SANTA` on a keyboard).

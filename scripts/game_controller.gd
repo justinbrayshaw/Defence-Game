@@ -1952,6 +1952,8 @@ func _refresh_hud() -> void:
 	var can_call := (not all_launched) and (waiting_for_next_wave or active_spawners.is_empty())
 	var early_bonus := _get_early_wave_bonus()
 	_hud.update_dock(cash, placing_type, airstrike_cd, _get_airstrike_cooldown(), airstrike_aiming, can_call, current_wave_index + 2, early_bonus, all_launched, _airstrike_preview_active, _banned_turrets)
+	if selected_turret != null and not is_instance_valid(selected_turret):
+		selected_turret = null
 	_hud.update_inspector(selected_turret, cash, drone_assign_aiming, has_directive("austerity"))
 
 	if game_started and not game_over and (current_wave_index + 1) < waves.size():

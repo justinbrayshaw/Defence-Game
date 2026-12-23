@@ -75,8 +75,8 @@ static func get_all_medals() -> Array[Dictionary]:
 			"id": "full_campaign",
 			"name": "Grand Sovereign Campaign Sunburst",
 			"category": "CAMPAIGN",
-			"desc": "Secure all 16 regular campaign sectors.",
-			"citation": "Complete interplanetary prevention of unauthorized vehicular and aerial incursion.",
+			"desc": "Secure all 48 regular campaign sectors.",
+			"citation": "Complete interplanetary prevention of unauthorized vehicular and aerial incursion across all six campaign theatres.",
 			"shape": "sunburst",
 			"metal": SOVEREIGN,
 			"ribbon": [CRIMSON, GOLD, ROYAL],
@@ -457,7 +457,7 @@ static func get_progress(medal_id: String, stats: Dictionary, sector_records: Di
 		"offworld_theater":
 			cur = _count_theater_clears(sector_records, 9, 16); tgt = 8
 		"full_campaign":
-			cur = _count_regular_clears(sector_records); tgt = 16
+			cur = _count_regular_clears(sector_records); tgt = MapData.get_all_maps().size()
 		"hard_clear":
 			cur = 1 if _has_difficulty_clear(sector_records, int(WaveData.Difficulty.HARD)) else 0; tgt = 1
 		"hell_clear":

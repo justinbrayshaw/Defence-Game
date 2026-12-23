@@ -1859,7 +1859,7 @@ func _build_about_overlay() -> void:
 		],
 		[
 			"YOUR SACRED CONSTITUTIONAL DUTY",
-			"Only YOU — armed with boundless charisma, a suspiciously immaculate golf handicap and an unlimited municipal concrete stipend — can preserve democracy, preserves and strict airspace zoning by executing:\n\nSTATIONARY AUTOMATED WEAPON PLACEMENT ON SOVEREIGN TACTICAL BASTIONS FOR THE PREVENTION OF UNAUTHORIZED VEHICULAR AND AERIAL INCURSION INTO COMMAND HEADQUARTERS.\n\n• 16 Sovereign Theaters of Operations — from tranquil Alpine valleys and Australian outback highways to Mars, Europa and hostile alien exoplanets (all equally in need of firm parking enforcement).\n• 7 Aggressively Automated Weapon Systems — Vulcan rotary cannons, Cryo chillers, Howitzers, SAM batteries, autonomous Hunter-Killer Drones, Dragonfire directed-energy lasers and HIMARS thermobaric rocket salvos.\n• 50 Escalating Military Ranks — beginning with humble real-world titles before rapidly spiralling into glorious bureaucratic-imperial nonsense.\n• 36 Heavy Brass Decorations — pinned directly onto your Commanding General until their uniform collapses into a gravitational hazard.",
+			"Only YOU — armed with boundless charisma, a suspiciously immaculate golf handicap and an unlimited municipal concrete stipend — can preserve democracy, preserves and strict airspace zoning by executing:\n\nSTATIONARY AUTOMATED WEAPON PLACEMENT ON SOVEREIGN TACTICAL BASTIONS FOR THE PREVENTION OF UNAUTHORIZED VEHICULAR AND AERIAL INCURSION INTO COMMAND HEADQUARTERS.\n\n• 48 Sovereign Theaters of Operations across 6 Campaign Pages — from tranquil Alpine valleys and Australian outback highways to Mars, Europa, Io and hostile alien exoplanets (all equally in need of firm parking enforcement).\n• 7 Aggressively Automated Weapon Systems — Vulcan rotary cannons, Cryo chillers, Howitzers, SAM batteries, autonomous Hunter-Killer Drones, Dragonfire directed-energy lasers and HIMARS thermobaric rocket salvos.\n• 50 Escalating Military Ranks — beginning with humble real-world titles before rapidly spiralling into glorious bureaucratic-imperial nonsense.\n• 36 Heavy Brass Decorations — pinned directly onto your Commanding General until their uniform collapses into a gravitational hazard.",
 		],
 		[
 			"VERIFIED CITIZEN TESTIMONIALS (VOLUNTARILY SUBMITTED)",
@@ -2150,8 +2150,8 @@ func _build_menu_overlay() -> void:
 	_menu_overlay.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(840, 445)
-	card.add_theme_stylebox_override("panel", _make_box(COL_BG_DARK, COL_AMBER, 6, 2, 24, 18))
+	card.custom_minimum_size = Vector2(910, 450)
+	card.add_theme_stylebox_override("panel", _make_box(COL_BG_DARK, COL_AMBER, 6, 2, 22, 18))
 	center.add_child(card)
 
 	var vbox := VBoxContainer.new()
@@ -2190,10 +2190,10 @@ func _build_menu_overlay() -> void:
 	sector_header.add_child(_sector_page_label)
 
 	_sector_prev_btn = Button.new()
-	_sector_prev_btn.text = "< PREV"
-	_sector_prev_btn.custom_minimum_size = Vector2(66, 24)
+	_sector_prev_btn.text = "<"
+	_sector_prev_btn.custom_minimum_size = Vector2(30, 24)
 	_sector_prev_btn.add_theme_font_size_override("font_size", 11)
-	_style_button(_sector_prev_btn, COL_AMBER, Color(0.12, 0.14, 0.12, 0.95), 8, 2)
+	_style_button(_sector_prev_btn, COL_AMBER, Color(0.12, 0.14, 0.12, 0.95), 6, 2)
 	_sector_prev_btn.pressed.connect(func(): _set_sector_page(_sector_page - 1))
 	sector_header.add_child(_sector_prev_btn)
 
@@ -2201,19 +2201,19 @@ func _build_menu_overlay() -> void:
 	for p_idx in range(_sector_page_count):
 		var pb := Button.new()
 		pb.text = "%d" % (p_idx + 1)
-		pb.custom_minimum_size = Vector2(28, 24)
+		pb.custom_minimum_size = Vector2(25, 24)
 		pb.add_theme_font_size_override("font_size", 11)
-		_style_button(pb, COL_BORDER, Color(0.10, 0.12, 0.11, 0.94), 6, 2)
+		_style_button(pb, COL_BORDER, Color(0.10, 0.12, 0.11, 0.94), 5, 2)
 		var target_p: int = p_idx
 		pb.pressed.connect(func(): _set_sector_page(target_p))
 		sector_header.add_child(pb)
 		_sector_page_btns.append(pb)
 
 	_sector_next_btn = Button.new()
-	_sector_next_btn.text = "NEXT >"
-	_sector_next_btn.custom_minimum_size = Vector2(66, 24)
+	_sector_next_btn.text = ">"
+	_sector_next_btn.custom_minimum_size = Vector2(30, 24)
 	_sector_next_btn.add_theme_font_size_override("font_size", 11)
-	_style_button(_sector_next_btn, COL_AMBER, Color(0.12, 0.14, 0.12, 0.95), 8, 2)
+	_style_button(_sector_next_btn, COL_AMBER, Color(0.12, 0.14, 0.12, 0.95), 6, 2)
 	_sector_next_btn.pressed.connect(func(): _set_sector_page(_sector_page + 1))
 	sector_header.add_child(_sector_next_btn)
 
@@ -2382,11 +2382,14 @@ func _set_sector_page(page_idx: int) -> void:
 		btn.visible = (i >= start_i and i < end_i)
 
 	var theater: String = ""
-	if _sector_page == 0:
-		theater = "  •  EARTH THEATER"
-	elif _sector_page == 1:
-		theater = "  •  EXTREME & OFF-WORLD"
-	_sector_page_label.text = "SELECT SECTOR  —  PAGE %d / %d%s" % [_sector_page + 1, _sector_page_count, theater]
+	match _sector_page:
+		0: theater = "  •  EARTH THEATER"
+		1: theater = "  •  EXTREME & OFF-WORLD"
+		2: theater = "  •  CONTINENTAL CAMPAIGN"
+		3: theater = "  •  EXTREME FRONTIERS"
+		4: theater = "  •  ORBITAL & PLANETARY"
+		5: theater = "  •  SOVEREIGN ENDGAME"
+	_sector_page_label.text = "PAGE %d / %d%s" % [_sector_page + 1, _sector_page_count, theater]
 
 	_sector_prev_btn.disabled = (_sector_page <= 0)
 	_sector_next_btn.disabled = (_sector_page >= _sector_page_count - 1)

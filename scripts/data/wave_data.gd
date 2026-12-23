@@ -1,6 +1,8 @@
 class_name WaveData
 extends RefCounted
 
+const _WaveExt = preload("res://scripts/data/wave_data_extended.gd")
+
 enum Difficulty {
 	EASY,
 	NORMAL,
@@ -113,6 +115,10 @@ static func get_waves_for_map(map_id: String) -> Array[Dictionary]:
 		return get_xenon_prime_waves()
 	if map_id == "north_pole":
 		return get_north_pole_waves()
+	var ext_spec: Dictionary = _WaveExt.get_wave_spec_for_map(map_id)
+	if not ext_spec.is_empty():
+		var ext_titles: Array[String] = ext_spec["titles"]
+		return _build_campaign_waves(int(ext_spec["count"]), float(ext_spec["tier"]), int(ext_spec["lanes"]), String(ext_spec["flavor"]), ext_titles)
 	return get_waves()
 
 static func get_waves() -> Array[Dictionary]:

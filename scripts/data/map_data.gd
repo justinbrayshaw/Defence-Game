@@ -5,9 +5,10 @@ const MAP_WIDTH: int = 1600
 const MAP_HEIGHT: int = 960
 const ROAD_WIDTH: float = 64.0
 const RIVER_WIDTH: float = 78.0
+const _MapExt = preload("res://scripts/data/map_data_extended.gd")
 
 static func get_all_maps() -> Array[Dictionary]:
-	return [
+	var all: Array[Dictionary] = [
 		get_iron_valley(),
 		get_scorched_wadi(),
 		get_frostline_pass(),
@@ -25,6 +26,8 @@ static func get_all_maps() -> Array[Dictionary]:
 		get_europa_abyss(),
 		get_xenon_prime(),
 	]
+	all.append_array(_MapExt.get_all_extended_maps())
+	return all
 
 static func get_map_by_id(map_id: String) -> Dictionary:
 	match map_id:
@@ -45,6 +48,9 @@ static func get_map_by_id(map_id: String) -> Dictionary:
 		"europa_abyss": return get_europa_abyss()
 		"xenon_prime": return get_xenon_prime()
 		"north_pole": return get_north_pole()
+	var ext: Dictionary = _MapExt.get_map_by_id(map_id)
+	if not ext.is_empty():
+		return ext
 	return get_iron_valley()
 
 static func get_iron_valley() -> Dictionary:
